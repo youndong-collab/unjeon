@@ -40,14 +40,14 @@ const KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'g
 addEventListener('keydown', e => { const k = KEY[e.code]; if (!k) return; keys.add(k); input.used = true; e.preventDefault(); }); addEventListener('keyup', e => keys.delete(KEY[e.code])); addEventListener('blur', releaseAll);
 
 /* 그림이 돌아갈 각. 손 떨림과 3도 안팎의 작은 보정은 흘려보내고(easy), 나머지는 묵직한 용수철처럼 따른다.
-   천천히 움직일 때는 느슨하게(6), 크게 꺾거나 많이 벌어지면 단단하게(18) 당기고, 꺾는 빠르기(V.b)를 얹어 뒤처지지 않게 한다 */
-const V = { g: 0, a: 0, b: 0, v: 0 }, easy = a => a * a * a / (a * a + 9);
+   천천히 움직일 때는 느슨하게(5), 크게 꺾거나 많이 벌어지면 단단하게(14.5) 당기고, 꺾는 빠르기(V.b)를 얹어 뒤처지지 않게 한다 */
+const V = { g: 0, a: 0, b: 0, v: 0 }, easy = a => a * a * a / (a * a + 12);
 function still() { input.view = V.g = V.a = V.b = V.v = 0; }
 export function readView(dt) {
   if (input.mode !== 'tilt') return still(); if (!(dt > 0)) return;
   const g = easy(wrap(raw - input.zero)), q = (g - V.g) / dt; V.g = g; V.a += (q - V.a) * (1 - Math.exp(-dt * 16)); V.b += (q - V.b) * (1 - Math.exp(-dt * 36));
-  const k = smooth(10, 40, Math.abs(V.a)), f = V.a * V.b > 0 ? Math.sign(V.a) * Math.min(Math.abs(V.a) * 1.6, Math.abs(V.b)) : 0, n = Math.max(1, Math.ceil(dt / .005)), h = dt / n;
-  for (let i = 0; i < n; i++) { const e = g - input.view, w = 6 + 12 * Math.max(k, smooth(3, 14, Math.abs(e))); V.v += (w * w * e + 2 * w * (k * .8 * f - V.v)) * h; input.view += V.v * h; }
+  const k = smooth(12, 50, Math.abs(V.a)), f = V.a * V.b > 0 ? Math.sign(V.a) * Math.min(Math.abs(V.a) * 1.6, Math.abs(V.b)) : 0, n = Math.max(1, Math.ceil(dt / .005)), h = dt / n;
+  for (let i = 0; i < n; i++) { const e = g - input.view, w = 5 + 9.5 * Math.max(k, smooth(4, 16, Math.abs(e))); V.v += (w * w * e + 2 * w * (k * .8 * f - V.v)) * h; input.view += V.v * h; }
 }
 export function readInput(dt) {
   readView(dt);
