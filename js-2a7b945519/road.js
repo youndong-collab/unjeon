@@ -50,5 +50,9 @@ export class Road {
   /* 땅 높이. 길 가까이는 길의 단면, 멀어지면 깎거나 쌓아 본디 땅으로 */
   section(s, off, x, z) { const y = this.at(s).y, a = Math.abs(off); if (a < 5.1) return y - .02 * a; const e = y - lerp(.102, .24, smooth(5.1, 6.6, a)); if (a < 6.6) return e;
     if (x === undefined) [x, , z] = this.pos(s, off); const n = natural(x, z), lo = e - .52 * (a - 6.6), hi = e - .30 * smooth(6.6, 7.3, a) * (1 - smooth(7.7, 8.5, a)) + .74 * Math.max(0, a - 8.3) ** .96 * (1 + .25 * fbm(s * .05, a * .06 + (off > 0 ? 9 : 0), 2)); return clamp(n, lo, hi); }
+  /* 바닥 : [붙는 힘 0~1, 구름 저항, 우툴두툴, 연석] */
+  ground(s, off) { const g = 1 - smooth(4.75, 5.15, Math.abs(off)); return [g, .055 * (1 - g), 1 + 7 * (1 - g), 0]; }
+  /* 곁의 방호벽들을 [자리, 방향, 벌어지는 기울기, 푹신함] 으로 */
+  barriers(s, off) { const R = []; if (Math.abs(off) <= 6.4) for (const g of this.guards ?? []) if ((g.s0 <= g.s1 ? s > g.s0 && s < g.s1 : s > g.s0 || s < g.s1) && Math.sign(off) === g.side) R.push([5.32, g.side, 0, 0]); return R; }
   height(x, z, hint) { const q = this.find(x, z, hint); return this.section(q.s, q.off, x, z); }
 }

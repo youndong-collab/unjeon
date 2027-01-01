@@ -172,7 +172,8 @@ export function makeCabin(env, look) {
   }
   function nav(v) {
     const g = info.g; g.fillStyle = '#05070a'; g.fillRect(0, 0, 1024, 352); g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.save(); g.beginPath(); g.rect(0, 0, 560, 352); g.clip(); g.fillStyle = v.mapBg; g.fillRect(0, 0, 560, 352); g.lineJoin = g.lineCap = 'round'; const P = v.map; for (const [w, c] of [[30, '#3d4854'], [20, '#8b98a8']]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (v.loop) g.closePath(); g.stroke(); }
+    g.save(); g.beginPath(); g.rect(0, 0, 560, 352); g.clip(); g.fillStyle = v.mapBg; g.fillRect(0, 0, 560, 352); g.lineJoin = g.lineCap = 'round'; const P = v.map; for (const [w, c] of v.thin ? [[15, '#3d4854'], [9, '#a9b4c2']] : [[30, '#3d4854'], [20, '#8b98a8']]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (v.loop) g.closePath(); g.stroke(); }
+    if (v.line) { g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(...v.line[0]); g.lineTo(...v.line[1]); g.stroke(); }
     g.fillStyle = '#ff5a36'; g.strokeStyle = '#fff'; g.lineWidth = 5; g.save(); g.translate(...v.here); g.rotate(v.head); g.beginPath(); g.moveTo(0, -24); g.lineTo(17, 18); g.lineTo(0, 8); g.lineTo(-17, 18); g.closePath(); g.fill(); g.stroke(); g.restore(); g.restore();
     g.fillStyle = '#eef1f5'; g.font = `600 44px ${F}`; g.fillText(v.name, 604, 70); v.rows.forEach(([a, b], i) => { g.font = `500 27px ${F}`; g.fillStyle = '#8b95a1'; g.fillText(a, 604, 150 + i * 62); g.font = `600 38px ${F}`; g.fillStyle = '#eef1f5'; g.textAlign = 'right'; g.fillText(b, 980, 150 + i * 62); g.textAlign = 'left'; }); g.font = `500 27px ${F}`; g.fillStyle = '#8b95a1'; g.textAlign = 'right'; g.fillText(v.clock, 980, 24); info.t.needsUpdate = true;
   }

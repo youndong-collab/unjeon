@@ -18,9 +18,9 @@ const spring = (o, k, target, w, z, dt) => { const a = w * w * (target - o[k]) -
 const bump = (s, x) => .016 * fbm(s * .09 + 3, x * .22 + 5, 2) + .0052 * fbm(s * .62 + 50, x * .7 + 9, 2) + .0016 * fbm(s * 3.1 + 80, x * 2 + 40, 2);
 
 export class Car {
-  constructor(road) { this.road = road; this.reset(190); }
-  reset(s, off = 1.75) {
-    const [x, , z] = this.road.pos(s, off), q = this.road.at(s); Object.assign(this, { x, z, psi: q.th, u: 0, v: 0, r: 0, s, off, sw: 0, thr: 0, brk: 0, gear: 1, dir: 'D', rpm: IDLE, shift: 0, hold: 0, ax: 0, ay: 0, odo: this.odo ?? 0, slipF: 0, slipR: 0, load: 0, abs: 0, hit: 0, rough: 0, surf: [1, 1, 1, 1], t: 0, wheelSpin: 0, lat: 0 });
+  constructor(road, s = 190, off = 1.75) { this.road = road; this.home = [s, off]; this.reset(s, off); }
+  reset(s, off = this.home[1]) {
+    const [x, , z] = this.road.pos(s, off), q = this.road.at(s); Object.assign(this, { x, z, psi: q.th, u: 0, v: 0, r: 0, s, off, sw: 0, thr: 0, brk: 0, gear: 1, dir: 'D', rpm: IDLE, shift: 0, hold: 0, ax: 0, ay: 0, odo: this.odo ?? 0, slipF: 0, slipR: 0, load: 0, abs: 0, hit: 0, rough: 0, kerb: 0, surf: [1, 1, 1, 1], bp: [1, 1, 1, 1], t: 0, wheelSpin: 0, lat: 0 });
     Object.assign(this, { heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, headX: 0, headXV: 0, headZ: 0, headZV: 0, buzz: 0, yG: this.road.section(s, off, x, z), pG: Math.atan(q.g), rG: 0 });
   }
   get kmh() { return Math.abs(this.u) * 3.6; }
@@ -33,7 +33,7 @@ export class Car {
     o.thr += (ctl.gas - o.thr) * Math.min(1, dt / (ctl.gas > o.thr ? .10 : .06)); o.brk += (ctl.brake - o.brk) * Math.min(1, dt / (ctl.brake > o.brk ? .07 : .05));
     const q = rd.find(o.x, o.z, o.s); o.s = q.s; o.off = q.off; const R = rd.at(o.s), dpsi = o.psi - R.th, sg = Math.sin(dpsi), cg = Math.cos(dpsi);
     /* 바퀴 밑 : 포장 밖은 미끄럽고 무겁다 */
-    let out = 0; for (let i = 0; i < 4; i++) { const f = i < 2 ? C.a : -C.b, sd = i % 2 ? .5 : -.5, off = o.off + f * sg + sd * C.track * cg; o.surf[i] = 1 - smooth(4.75, 5.15, Math.abs(off)); out += (1 - o.surf[i]) / 4; }
+    let out = 0, roll = 0, kb = 0; for (let i = 0; i < 4; i++) { const f = i < 2 ? C.a : -C.b, sd = i % 2 ? .5 : -.5, off = o.off + f * sg + sd * C.track * cg, g = rd.ground(o.s + f * cg, off, Math.abs(o.u)); o.surf[i] = g[0]; o.bp[i] = g[2]; roll += g[1] / 4; kb += g[3] / 4; out += (g[3] ? 0 : 1 - g[0]) / 4; } o.kerb += (kb - o.kerb) * Math.min(1, dt / .03);
     const mf = lerp(.52, 1.0, (o.surf[0] + o.surf[1]) / 2), mr = lerp(.52, 1.0, (o.surf[2] + o.surf[3]) / 2), grade = R.g * cg + (Math.abs(o.off) < 6 ? 0 : 0);
     /* 엔진과 변속기 */
     const wr = Math.abs(o.u) / C.wheel * 9.549, rev = o.dir === 'R', gr = (rev ? 3.9 : GEAR[o.gear - 1]) * FINAL, turb = wr * gr, th = clamp(o.thr); let F = 0;
@@ -46,7 +46,7 @@ export class Car {
     F = Tw / C.wheel * (rev ? -1 : 1); if (o.dir === 'N' || o.dir === 'P') F = 0;
     /* 멈추는 힘. 깊이 절반이면 부드러운 정지, 끝까지면 급제동(ABS) */
     const bp = clamp(o.brk), dec = 11.5 * bp ** 1.55 * (1 - .12 * bp); let Fb = C.m * dec * clamp(Math.abs(o.u) / .18), sgn = Math.sign(o.u) || 0; const maxF = C.m * G * (mf * .58 + mr * .42); o.abs = dec > 0 && Fb > maxF * .97 && Math.abs(o.u) > 1.5 ? 1 : 0; Fb = Math.min(Fb, maxF * .96);
-    const Fd = .5 * 1.2 * .28 * 2.25 * o.u * Math.abs(o.u), Fr = C.m * G * (.0115 + .055 * out) * clamp(Math.abs(o.u) / .25) * sgn, Fg = C.m * G * Math.sin(Math.atan(grade));
+    const Fd = .5 * 1.2 * .28 * 2.25 * o.u * Math.abs(o.u), Fr = C.m * G * (.0115 + roll) * clamp(Math.abs(o.u) / .25) * sgn, Fg = C.m * G * Math.sin(Math.atan(grade));
     const Nf = C.m * (G * C.b - o.ax * C.h) / L, Nr = C.m * G - Nf; let Ff = clamp(F, -Nf * mf * .93, Nf * mf * .93); o.spin = Math.abs(F) > Nf * mf * .93 ? 1 : 0;
     let Fx = Ff - Fb * sgn - Fd - Fr - Fg;
     /* 옆 힘 */
@@ -54,7 +54,7 @@ export class Car {
     const af = Math.atan2(o.v + C.a * o.r, Math.abs(uu)) - d * (o.u < 0 ? -1 : 1), ar = Math.atan2(o.v - C.b * o.r, Math.abs(uu)), lf = Math.min(.96, Math.abs(Ff - Fb * sgn * .6) / (Nf * mf)), lr = Math.min(.96, Fb * .4 / (Nr * mr));
     const tyre = (al, C0, N, mu, x) => { const D = N * mu * .98, c = 1.38, B = C0 / (c * D); return -D * Math.sin(c * Math.atan(B * al)) * Math.sqrt(1 - x * x); };
     const Yf = tyre(af, 104e3 * (Nf / 8500) ** .8, Nf, mf, lf), Yr = tyre(ar, 128e3 * (Nr / 6800) ** .8, Nr, mr, lr); o.slipF = Math.abs(af); o.slipR = Math.abs(ar); o.useF = Math.abs(Yf) / (Nf * mf); o.useR = Math.abs(Yr) / (Nr * mr);
-    const cs = Math.cos(d), sn = Math.sin(d); let du = (Fx - Yf * sn) / C.m + o.v * o.r, dv = (Yf * cs + Yr) / C.m - o.u * o.r, dr = (C.a * Yf * cs - C.b * Yr) / C.Iz;
+    const cs = Math.cos(d), sn = Math.sin(d); let du = (Fx - Yf * sn) / C.m + o.v * o.r, dv = (Yf * cs + Yr) / C.m - o.u * o.r + (rd.bank ? G * rd.val(rd.bank, o.s) * (1 - low) : 0), dr = (C.a * Yf * cs - C.b * Yr) / C.Iz;
     const u0 = o.u; o.u += du * dt; o.v += dv * dt; o.r += dr * dt;
     /* 아주 느릴 때는 바퀴가 구르는 대로만 간다 */
     const rk = o.u * Math.tan(d) / L; o.r = lerp(o.r, rk, low); o.v = lerp(o.v, rk * C.b, low);
@@ -64,15 +64,17 @@ export class Car {
     o.psi += o.r * dt; const S = Math.sin(o.psi), K = Math.cos(o.psi); o.x += (o.u * S + o.v * K) * dt; o.z += (-o.u * K + o.v * S) * dt; o.odo += Math.abs(o.u) * dt; o.wheelSpin += o.u * dt;
     /* 가드레일 : 옆구리가 닿으면 긁히며 밀려난다 */
     o.hit = Math.max(0, o.hit - dt * 3);
-    for (const g of rd.guards ?? []) { const a = g.s0 <= g.s1 ? o.s > g.s0 && o.s < g.s1 : o.s > g.s0 || o.s < g.s1; if (!a || Math.sign(o.off) !== g.side) continue; const reach = C.half * Math.abs(cg) + C.nose * Math.abs(sg), pen = Math.abs(o.off) + reach - 5.32; if (pen <= 0 || Math.abs(o.off) > 6.4) continue;
-      const nx = Math.cos(R.th) * g.side, nz = Math.sin(R.th) * g.side, vx = o.u * S + o.v * K, vz = -o.u * K + o.v * S, vn = vx * nx + vz * nz; o.x -= nx * pen; o.z -= nz * pen; if (vn > 0) { const k = 1.18 * vn; let ax = vx - nx * k, az = vz - nz * k; const f = clamp(1 - .55 * vn / (Math.hypot(vx, vz) + .1)); ax *= f; az *= f; o.u = ax * S - az * K; o.v = ax * K + az * S; o.r += (-g.side * .25 * vn - o.r) * .5 * (sg * g.side > 0 ? 1 : .3); o.hit = Math.max(o.hit, clamp(vn / 3, .15, 1)); } }
+    for (const [w, side, slope, soft] of rd.barriers(o.s, o.off)) {
+      const reach = C.half * Math.abs(cg) + C.nose * Math.abs(sg), pen = side * o.off + reach - w; if (pen <= 0) continue;
+      const m = Math.hypot(1, slope), a = side / m, b = -slope / m, rs = Math.sin(R.th), rc = Math.cos(R.th), nx = rc * a + rs * b, nz = rs * a - rc * b, vx = o.u * S + o.v * K, vz = -o.u * K + o.v * S, vn = vx * nx + vz * nz; o.x -= rc * side * pen; o.z -= rs * side * pen;
+      if (vn > 0) { const k = (soft ? 1.06 : 1.18) * vn; let ax = vx - nx * k, az = vz - nz * k; const f = clamp(1 - (soft ? .9 : .55) * vn / (Math.hypot(vx, vz) + .1)); ax *= f; az *= f; o.u = ax * S - az * K; o.v = ax * K + az * S; o.r += (-side * .25 * vn - o.r) * .5 * (sg * side > 0 ? 1 : .3); o.hit = Math.max(o.hit, clamp(vn / (soft ? 6 : 3), .15, 1)); } }
     o.lat = o.u * o.r; o.out = out;
   }
   /* 차체의 기울음과 출렁임, 머리의 흔들림 */
   body(dt) {
     const o = this, C = CAR, rd = o.road, q = rd.at(o.s), dp = o.psi - q.th, sg = Math.sin(dp), cg = Math.cos(dp), n = Math.max(1, Math.ceil(dt / .004)), h = dt / n;
     /* 네 바퀴가 딛는 높이(굽은 곳은 조금씩 나눠서) */
-    const W = []; for (let i = 0; i < 4; i++) { const f = i < 2 ? C.a : -C.b, sd = i % 2 ? .8 : -.8, s = o.s + f * cg - sd * sg, off = o.off + f * sg + sd * cg; W.push(rd.section(rd.wrap(s), off) + bump(s, off) * (1 + 7 * (1 - o.surf[i])) * (o.still ? 0 : 1)); }
+    const W = []; for (let i = 0; i < 4; i++) { const f = i < 2 ? C.a : -C.b, sd = i % 2 ? .8 : -.8, s = o.s + f * cg - sd * sg, off = o.off + f * sg + sd * cg; W.push(rd.section(rd.wrap(s), off) + bump(s, off) * o.bp[i] * (o.still ? 0 : 1)); }
     const y = (W[0] + W[1] + W[2] + W[3]) / 4, pg = Math.atan(((W[0] + W[1]) - (W[2] + W[3])) / 2 / L), rg = Math.atan(((W[0] + W[2]) - (W[1] + W[3])) / 2 / C.track), v = Math.abs(o.u), k = Math.min(1, dt * lerp(6, 30, smooth(0, 15, v)));
     o.yG += (y - o.yG) * k; o.pG += (pg - o.pG) * k; o.rG += (rg - o.rG) * k;
     for (let i = 0; i < n; i++) {
@@ -81,13 +83,13 @@ export class Car {
       spring(o, 'roll', -clamp(o.ay, -10, 10) / G * .066 + (rg - o.rG) * .6, 2 * Math.PI * 1.55, .30, h);       // 오른쪽이 내려가면 +
       spring(o, 'headX', -clamp(o.ay, -9, 9) / G * .030, 2 * Math.PI * 1.1, .55, h); spring(o, 'headZ', clamp(o.ax, -9, 5) / G * .030, 2 * Math.PI * 1.2, .55, h);
     }
-    o.rough = v * lerp(1, 6, o.out ?? 0); const a = Math.min(1, o.rough / 30); o.buzz = a * .00085 * (fbm(o.t * 23, 3, 2) + .6 * fbm(o.t * 41, 8, 2));
+    o.rough = v * lerp(1, 6, o.out ?? 0); const a = Math.min(1, o.rough / 30); o.buzz = a * .00085 * (fbm(o.t * 23, 3, 2) + .6 * fbm(o.t * 41, 8, 2)) + o.kerb * smooth(1, 9, v) * .0052 * (fbm(o.t * 31, 5, 2) + .7 * fbm(o.t * 47, 2, 1));
   }
 }
 
-/* 시험용 운전사 : 차로 가운데를 따라 알맞은 빠르기로 */
+/* 시험용 운전사 : 차로 가운데(서킷에서는 달리는 선)를 따라 알맞은 빠르기로 */
 export class Driver {
-  constructor(car, { limit = 62, lat = 2.4, off = 1.75 } = {}) { Object.assign(this, { car, limit, lat, off, i: 0 }); }
-  ctl(dt) { const o = this.car, rd = o.road, v = Math.max(1, o.u), ld = 5 + v * .62, [tx, , tz] = rd.pos(o.s + ld, this.off), dx = tx - o.x, dz = tz - o.z, S = Math.sin(o.psi), K = Math.cos(o.psi), fx = dx * S - dz * K, rx = dx * K + dz * S, c = 2 * rx / (fx * fx + rx * rx), wheel = (Math.atan(c * L) + .0027 * c * v * v) * 180 / Math.PI * CAR.ratio;
-    let t = this.limit / 3.6; for (let d = 0; d < 110; d += 6) { const k = Math.abs(rd.at(o.s + d).k), vc = k > 1e-4 ? Math.sqrt(this.lat / k) : 99; t = Math.min(t, Math.sqrt(vc * vc + 2 * 1.5 * d)); } const e = t - o.u; this.i = clamp(this.i + e * dt * .03, 0, .4); return { wheel, gas: clamp(e * .16 + this.i), brake: clamp(-e * .22 - .06, 0, .7), want: t * 3.6 }; }
+  constructor(car, o = {}) { Object.assign(this, { car, limit: 62, lat: 2.4, stop: 1.5, off: 1.75, far: 110, i: 0 }, car.road.ideal ? { limit: 175, lat: 5.7, stop: 4.8, far: 190 } : {}, o); }
+  ctl(dt) { const o = this.car, rd = o.road, race = rd.ideal, v = Math.max(1, o.u), ld = race ? 4 + v * .42 : 5 + v * .62, [tx, , tz] = rd.pos(o.s + ld, race ? rd.val(rd.ideal, o.s + ld) : this.off), dx = tx - o.x, dz = tz - o.z, S = Math.sin(o.psi), K = Math.cos(o.psi), fx = dx * S - dz * K, rx = dx * K + dz * S, c = 2 * rx / (fx * fx + rx * rx), wheel = (Math.atan(c * L) + .0027 * c * v * v) * 180 / Math.PI * CAR.ratio;
+    let t = this.limit / 3.6; for (let d = 0; d < this.far; d += 6) { const k = Math.abs(race ? rd.val(rd.kLine, o.s + d) : rd.at(o.s + d).k), vc = k > 1e-4 ? Math.sqrt(this.lat / k) : 99; t = Math.min(t, Math.sqrt(vc * vc + 2 * this.stop * d)); } const e = t - o.u; this.i = clamp(this.i + e * dt * .03, 0, .4); return race ? { wheel, gas: clamp(e * .5 + this.i), brake: clamp(-e * .5 - .1, 0, .85), want: t * 3.6 } : { wheel, gas: clamp(e * .16 + this.i), brake: clamp(-e * .22 - .06, 0, .7), want: t * 3.6 }; }
 }

@@ -55,7 +55,7 @@ p{margin:0;font-size:15px;line-height:1.55;color:#d5d8dc;word-break:keep-all}
 <button class="fl" id="stop" aria-label="잠시 멈추기">❚❚</button><button class="fl" id="dir" hidden>후진 R</button><button class="fl" id="back" hidden>도로로 돌아가기</button>
 <div class="panel" id="load"><h1>운전석</h1><i><b id="bar"></b></i><p id="bad"></p></div>
 <div class="panel" id="title"><h1>운전석</h1>
-<div class="row"><button class="pick on">한적한 국도<small>한 바퀴 3.2km</small></button><button class="pick" disabled>서킷<small>준비하고 있습니다</small></button></div>
+<div class="row"><button class="pick" data-course="country">한적한 국도<small>한 바퀴 3.2km</small></button><button class="pick" data-course="circuit">늘봄 서킷<small id="best">한 바퀴 2.9km, 랩 타임</small></button></div>
 <p>휴대폰의 <b>세로 화면 방향 고정</b>을 켜고 가로로 들어 주세요. 핸들을 크게 돌려도 화면이 뒤집히지 않습니다.</p>
 <div class="row"><button class="main" id="go">시동 걸기</button></div></div>
 <div class="panel" id="ready"><h2>휴대폰을 핸들처럼 편하게 들어 주세요</h2><p>지금 든 자세가 핸들의 가운데가 됩니다.<br>페달은 누른 채 위로 밀수록 깊이 밟힙니다. 오른쪽이 엑셀, 왼쪽이 브레이크입니다.</p><p id="why"></p><div class="row"><button class="main" id="set">이 자세로 출발</button></div></div>
@@ -64,7 +64,7 @@ p{margin:0;font-size:15px;line-height:1.55;color:#d5d8dc;word-break:keep-all}
 <div id="fps"></div>
 </div>
 <script>for (const k of ['error', 'unhandledrejection']) addEventListener(k, e => { const m = e.message || e.reason?.message || e.reason; if (m && document.body.dataset.mode === 'load') document.getElementById('bad').textContent = '불러오지 못했습니다: ' + m; });</script>
-<script type="module" src="js-62d6e75dc1/main.js"></script>
+<script type="module" src="js-2a7b945519/main.js"></script>
 <script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body>
 </html>
