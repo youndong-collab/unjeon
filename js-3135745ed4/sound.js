@@ -18,6 +18,6 @@ export class Sound {
     near(this.out.gain, this.off || this.live === false ? 0 : .9, .12, c); const v = Math.abs(car.u), rpm = Math.max(600, car.rpm), f = rpm / 60 * .5, load = ctl.gas, k = (rpm - 600) / 5400;
     for (const o of this.en) near(o.frequency, f, .03, c); near(this.enF.frequency, 150 + 420 * k + 520 * load * (.3 + k), .06, c); near(this.enG.gain, .05 + .05 * k + .15 * load * (.35 + k), .07, c);
     near(this.road.g.gain, Math.min(.5, v * .0115) * (1 + (car.rough ?? 0) * 1.4 + (car.kerb ?? 0) * 1.6), (car.kerb ?? 0) > .1 ? .03 : .1, c); near(this.road.F.frequency, 130 + v * 9, .1, c); near(this.hiss.g.gain, Math.min(.09, v * v * .00009), .1, c); near(this.wind.g.gain, Math.min(.5, v * v * .00017), .15, c); near(this.wind.F.frequency, 300 + v * 8, .2, c);
-    const use = Math.max(car.useF ?? 0, car.useR ?? 0), q = v > 2 ? Math.max(0, Math.min(1, (use - .86) / .18)) : 0; near(this.tyre.g.gain, q * .32, .05, c); near(this.tyre.F.frequency, 760 + v * 6, .1, c);
+    const use = Math.max(car.useF ?? 0, car.useR ?? 0), q = v > 2 ? Math.max(0, Math.min(1, (use - .86) / .18)) : 0; /* 세게 밟을수록 타이어가 낮게 울고, 잠김 방지가 걸리면 그 소리가 끊기며 떨린다 */ const qb = Math.max(0, Math.min(1, ((car.useB ?? 0) - .62) / .34)) * (v > 3 ? 1 : 0), cut = car.abs ? .45 + .55 * (Math.sin(c.currentTime * 75) > 0) : 1; near(this.tyre.g.gain, Math.max(q * .32, qb * qb * .20 * cut), car.abs ? .012 : .05, c); near(this.tyre.F.frequency, 760 + v * 6, .1, c);
   }
 }

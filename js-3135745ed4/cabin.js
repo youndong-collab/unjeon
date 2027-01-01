@@ -166,7 +166,8 @@ export function makeCabin(env, look) {
     ring(196, 220, 20, 2, v.kmh, x => x % 40 === 0 ? x : '', 0); ring(828, 8, 1, 4, v.rpm / 1000, x => x, 6.5);
     g.fillStyle = '#fff'; g.font = `600 92px ${F}`; g.fillText(Math.round(v.kmh), 196, 184); g.font = `500 24px ${F}`; g.fillStyle = '#9aa3ae'; g.fillText('km/h', 196, 244);
     g.fillStyle = '#fff'; g.font = `600 84px ${F}`; g.fillText(v.gear, 828, 184); g.font = `500 22px ${F}`; g.fillStyle = '#9aa3ae'; g.fillText('x1000 rpm', 828, 244);
-    g.fillStyle = '#c3c9d1'; g.font = `500 30px ${F}`; g.fillText(v.line1, 512, 190); g.fillStyle = '#7f8893'; g.font = `500 25px ${F}`; g.fillText(v.line2, 512, 232); g.fillText(v.line3, 512, 270);
+    g.fillStyle = '#c3c9d1'; g.font = `500 30px ${F}`; if (v.turn) { const n = v.turn, c = n.hurry ? '#f0a548' : '#e6eaef', x = n.right ? 1 : -1; g.fillStyle = c; g.font = `600 66px ${F}`; g.fillText(n.kmh, 512 - x * 24, 176); g.strokeStyle = c; g.lineWidth = 7; g.lineJoin = g.lineCap = 'round'; g.beginPath(); const X = 512 + x * 46; g.moveTo(X - x * 10, 196); g.lineTo(X - x * 10, 168); g.quadraticCurveTo(X - x * 10, 154, X + x * 4, 154); g.lineTo(X + x * 22, 154); g.moveTo(X + x * 11, 142); g.lineTo(X + x * 23, 154); g.lineTo(X + x * 11, 166); g.stroke(); } else g.fillText(v.line1, 512, 190);
+    g.fillStyle = '#7f8893'; g.font = `500 25px ${F}`; g.fillText(v.turn ? (v.turn.far > 5 ? `굽이까지 ${Math.round(v.turn.far / 10) * 10} m` : '굽이 안') : v.line2, 512, 232); g.fillText(v.line3, 512, 270);
     g.fillStyle = '#2f363f'; g.fillRect(412, 306, 200, 7); g.fillStyle = '#c3c9d1'; g.fillRect(412, 306, 200 * v.fuel, 7);
     dial.t.needsUpdate = true;
   }

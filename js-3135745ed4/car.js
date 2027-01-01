@@ -45,7 +45,7 @@ export class Car {
     const creep = 46 * gr * clamp(1 - turb / 760) * (1 - clamp(o.brk * 3)) * (1 - th); Tw += creep; o.load = clamp(eng / 196);
     F = Tw / C.wheel * (rev ? -1 : 1); if (o.dir === 'N' || o.dir === 'P') F = 0;
     /* 멈추는 힘. 깊이 절반이면 부드러운 정지, 끝까지면 급제동(ABS) */
-    const bp = clamp(o.brk), dec = 11.5 * bp ** 1.55 * (1 - .12 * bp); let Fb = C.m * dec * clamp(Math.abs(o.u) / .18), sgn = Math.sign(o.u) || 0; const maxF = C.m * G * (mf * .58 + mr * .42); o.abs = dec > 0 && Fb > maxF * .97 && Math.abs(o.u) > 1.5 ? 1 : 0; Fb = Math.min(Fb, maxF * .96);
+    const bp = clamp(o.brk), dec = 10.4 * bp ** 1.25; let Fb = C.m * dec * clamp(Math.abs(o.u) / .18), sgn = Math.sign(o.u) || 0; const maxF = C.m * G * (mf * .58 + mr * .42); o.useB = Math.abs(o.u) > 1.5 ? Math.min(1, Fb / maxF) : 0; o.abs = dec > 0 && Fb > maxF * .97 && Math.abs(o.u) > 1.5 ? 1 : 0; Fb = Math.min(Fb, maxF * .96);
     const Fd = .5 * 1.2 * .28 * 2.25 * o.u * Math.abs(o.u), Fr = C.m * G * (.0115 + roll) * clamp(Math.abs(o.u) / .25) * sgn, Fg = C.m * G * Math.sin(Math.atan(grade));
     const Nf = C.m * (G * C.b - o.ax * C.h) / L, Nr = C.m * G - Nf; let Ff = clamp(F, -Nf * mf * .93, Nf * mf * .93); o.spin = Math.abs(F) > Nf * mf * .93 ? 1 : 0;
     let Fx = Ff - Fb * sgn - Fd - Fr - Fg;
