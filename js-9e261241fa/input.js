@@ -2,17 +2,18 @@
    tilt = 처음 잡은 자세에서 오른쪽으로 돌린 각(도), view = 그림을 반대로 돌려 수평을 지킬 각(작은 움직임은 흘려보내고 크게 꺾으면 따른다), gas·brake = 밟은 깊이 0~1 */
 import { clamp, smooth } from './math.js';
 globalThis.matchMedia ??= () => ({ matches: false }); globalThis.addEventListener ??= () => {};
-export const input = { mode: 'key', tilt: 0, view: 0, gas: 0, brake: 0, sens: 1, zero: 0, live: false, why: '', turn: 0, used: false, flat: false, touch: matchMedia('(pointer:coarse)').matches || (globalThis.navigator?.maxTouchPoints ?? 0) > 0 };
-let raw = 0, up = [0, 1, 0]; const keys = new Set();
+export const input = { mode: 'key', tilt: 0, view: 0, gas: 0, brake: 0, sens: 1, zero: 0, hold: false, live: false, why: '', turn: 0, used: false, flat: false, touch: matchMedia('(pointer:coarse)').matches || (globalThis.navigator?.maxTouchPoints ?? 0) > 0 };
+let raw = 0, up = [0, 1, 0], T = null; const keys = new Set();
 
 /* 기기에서 본 '하늘 쪽'. x 오른쪽, y 긴 변 위쪽, z 화면 앞 */
 export const upOf = (beta, gamma) => { const b = beta * Math.PI / 180, g = gamma * Math.PI / 180; return [-Math.cos(b) * Math.sin(g), Math.sin(b), Math.cos(b) * Math.cos(g)]; };
 /* 화면이 놓인 방향 T(도, 그림의 위쪽이 기기의 어느 쪽인가)에서 시계 방향으로 얼마나 돌렸는가.
    화면 면 안에서의 각이라 90도 넘게 꺾어도 이어진다. 눕혀 들수록 믿기 어려워지므로 그만큼 줄인다 */
 export function tiltOf([x, y, z], T) { const t = T * Math.PI / 180, sx = Math.sin(t), sy = Math.cos(t), c = sx * y - sy * x, d = sx * x + sy * y, n = Math.hypot(x, y), a = Math.atan2(c, d) * 180 / Math.PI, k = clamp((n - .12) / .22); return k >= 1 ? a : a * k + Math.asin(clamp(c, -1, 1)) * 180 / Math.PI * (1 - k); }
+/* T = 그림의 위쪽이 기기의 어느 쪽인가. 달리는 동안(input.hold)은 바꾸지 않는다. 세로 잠금을 끄고 많이 기울이면 아이폰이 화면을 스스로 돌리는데, 그때도 핸들은 이어져야 한다 */
 const wrap = a => a - 360 * Math.round(a / 360);
 const screenTurn = () => screen.orientation?.angle ?? (window.orientation || 0);
-function onTilt(e) { if (e.beta == null || e.gamma == null) return; up = upOf(e.beta, e.gamma); raw = tiltOf(up, screenTurn() + input.turn); input.flat = Math.hypot(up[0], up[1]) < .25; input.live = true; }
+function onTilt(e) { if (e.beta == null || e.gamma == null) return; up = upOf(e.beta, e.gamma); if (!input.hold || T == null) T = screenTurn() + input.turn; const r = tiltOf(up, T); raw += wrap(r - raw); if (Math.abs(raw - input.zero) > 210) raw = input.zero + wrap(r - input.zero); /* 180도 언저리에서 왼쪽과 오른쪽이 뒤바뀌지 않게 */ input.flat = Math.hypot(up[0], up[1]) < .25; input.live = true; }
 
 /* 단추를 누른 그 순간에 불러야 한다. 아이폰은 이때만 허락을 물을 수 있다 */
 export async function startTilt() {
@@ -22,9 +23,9 @@ export async function startTilt() {
   input.mode = input.why ? 'drag' : 'tilt';
 }
 /* 세로 잠금을 켠 채 가로로 들면 화면은 세로다. 그때는 그림을 스스로 눕힌다. 어느 쪽으로 눕힐지는 지금 든 방향으로 정한다 */
-export function layout(el, lock) { const tall = innerHeight > innerWidth && input.touch; if (!tall) input.turn = 0; else if (!lock || !input.turn) input.turn = input.live && Math.abs(up[0]) > .3 ? (up[0] > 0 ? 90 : -90) : input.turn || 90; const w = tall ? innerHeight : innerWidth, h = tall ? innerWidth : innerHeight; el.style.cssText = `width:${w}px;height:${h}px;transform:${input.turn ? `translate(${innerWidth / 2 - w / 2}px,${innerHeight / 2 - h / 2}px) rotate(${input.turn}deg)` : 'none'}`; el.dataset.turn = input.turn; return [w, h]; }
+export function layout(el, lock) { const tall = innerHeight > innerWidth && input.touch; if (!tall) input.turn = 0; else if (lock && !input.turn && T != null) { const t = wrap(T - screenTurn()); input.turn = Math.abs(Math.abs(t) - 90) < 1 ? t : up[0] < 0 || T < 0 ? -90 : 90; } else if (!lock || !input.turn) input.turn = input.live && Math.abs(up[0]) > .3 ? (up[0] > 0 ? 90 : -90) : input.turn || 90; const w = tall ? innerHeight : innerWidth, h = tall ? innerWidth : innerHeight; el.style.cssText = `width:${w}px;height:${h}px;transform:${input.turn ? `translate(${innerWidth / 2 - w / 2}px,${innerHeight / 2 - h / 2}px) rotate(${input.turn}deg)` : 'none'}`; el.dataset.turn = input.turn; return [w, h]; }
 /* 지금 편하게 든 자세를 핸들의 가운데로. 너무 기운 자세는 20도까지만 */
-export function center() { const r = input.live ? tiltOf(up, screenTurn() + input.turn) : 0; input.zero = clamp(r, -20, 20); input.tilt = 0; raw = r; still(); }
+export function center() { T = screenTurn() + input.turn; const r = input.live ? tiltOf(up, T) : 0; input.zero = clamp(r, -20, 20); input.tilt = 0; raw = r; still(); }
 
 /* ---- 페달 : 누른 자리에서 시작해 위로 밀수록 깊다. 다시 누르면 늘 얕은 데서 시작한다 ---- */
 /* 브레이크는 엑셀보다 길게 밀어야 끝까지 밟힌다. 그래야 굽이 앞에서 힘을 잘게 나눠 줄 수 있다 */

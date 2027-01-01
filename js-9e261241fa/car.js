@@ -7,10 +7,12 @@ const TQ = [[0, 90], [700, 118], [1500, 158], [2500, 178], [3500, 190], [4500, 1
 const torque = n => { for (let i = 1; i < TQ.length; i++) if (n < TQ[i][0]) return lerp(TQ[i - 1][1], TQ[i][1], (n - TQ[i - 1][0]) / (TQ[i][0] - TQ[i - 1][0])); return 0; };
 
 /* 휴대폰을 기울인 각(도) → 핸들 각(도).
-   작게 기울이면 거의 그대로, 크게 기울일수록 더 많이 돈다. 느릴수록 배율이 커서 좁은 길도 두 팔을 꼬지 않고 돌 수 있다 */
+   각에 따라 민감도가 다르다 : 작게 기울이면 거의 그대로(곧은길이 차분하게), 가운데는 점점 빠르게, 끝은 다시 완만하게. 느릴수록 배율이 커서 좁은 길도 두 팔을 꼬지 않고 돌 수 있다.
+   끝은 앞타이어가 가장 잘 버티는 각(fullOf)이다. 그보다 더 꺾으면 앞이 미끄러져 오히려 덜 돌기 때문에, 90도 넘게 기울여도 거기서 멈춘다 */
+export const fullOf = kmh => { const v = Math.max(2, kmh / 3.6); return Math.min(CAR.lock * 1.2, (Math.atan(L * 9.0 / (v * v)) * 180 / Math.PI + 3.6) * CAR.ratio); };
 export function wheelOf(tilt, kmh, sens = 1) {
-  const t = Math.abs(tilt), d = t < .35 ? t * t / .7 : t - .175, k = smooth(8, 85, kmh), lin = lerp(2.3, 1.02, k), pow = lerp(3.9, 1.25, k);
-  return Math.sign(tilt) * Math.min(CAR.lock, sens * d * (lin + pow * (d / 45) ** 1.5));
+  const t = Math.abs(tilt), d = t < .35 ? t * t / .7 : t - .175, k = smooth(8, 85, kmh), lin = lerp(2.3, 1.02, k), pow = lerp(3.9, 1.25, k), w = sens * d * (lin + pow * (d / 45) ** 1.5), F = fullOf(kmh);
+  return Math.sign(tilt) * Math.min(CAR.lock, w / (1 + (w / F) ** 5) ** .2);
 }
 
 const spring = (o, k, target, w, z, dt) => { const a = w * w * (target - o[k]) - 2 * z * w * o[k + 'V']; o[k + 'V'] += a * dt; o[k] += o[k + 'V'] * dt; };
@@ -20,7 +22,7 @@ const bump = (s, x) => .016 * fbm(s * .09 + 3, x * .22 + 5, 2) + .0052 * fbm(s *
 export class Car {
   constructor(road, s = 190, off = 1.75) { this.road = road; this.home = [s, off]; this.reset(s, off); }
   reset(s, off = this.home[1]) {
-    const [x, , z] = this.road.pos(s, off), q = this.road.at(s); Object.assign(this, { x, z, psi: q.th, u: 0, v: 0, r: 0, s, off, sw: 0, thr: 0, brk: 0, gear: 1, dir: 'D', rpm: IDLE, shift: 0, hold: 0, ax: 0, ay: 0, odo: this.odo ?? 0, slipF: 0, slipR: 0, load: 0, abs: 0, hit: 0, rough: 0, kerb: 0, surf: [1, 1, 1, 1], bp: [1, 1, 1, 1], t: 0, wheelSpin: 0, lat: 0 });
+    const [x, , z] = this.road.pos(s, off), q = this.road.at(s); Object.assign(this, { x, z, psi: q.th, u: 0, v: 0, r: 0, s, off, sw: 0, thr: 0, brk: 0, gear: 1, dir: 'D', rpm: IDLE, shift: 0, hold: 0, ax: 0, ay: 0, odo: this.odo ?? 0, slipF: 0, slipR: 0, load: 0, abs: 0, esc: 0, escM: 0, escB: 0, hit: 0, rough: 0, kerb: 0, surf: [1, 1, 1, 1], bp: [1, 1, 1, 1], t: 0, wheelSpin: 0, lat: 0 });
     Object.assign(this, { heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, headX: 0, headXV: 0, headZ: 0, headZV: 0, buzz: 0, yG: this.road.section(s, off, x, z), pG: Math.atan(q.g), rG: 0 });
   }
   get kmh() { return Math.abs(this.u) * 3.6; }
@@ -41,20 +43,28 @@ export class Car {
       if (o.gear < 6 && turb > nUp && (o.hold <= 0 || turb > 6200) && o.ax > -1.2) { o.gear++; o.shift = .26; o.hold = 1.1; } else if (o.gear > 1 && turb < nDn && after < 5900 && (o.hold <= 0 || th > .75 || turb < 950)) { o.gear--; o.shift = .22; o.hold = th > .5 ? .35 : .8; } }
     o.shift = Math.max(0, o.shift - dt);
     const stall = lerp(1150, 2450, th), slip = clamp(1 - turb / stall), coup = o.gear === 1 || rev ? 1 : .35, want = Math.max(IDLE, turb + Math.max(0, stall - turb) * (th > .02 ? .9 : 0) * coup + th * 90); o.rpm += (Math.max(IDLE, want) - o.rpm) * Math.min(1, dt / (o.shift > 0 ? .09 : .13));
-    const drag = 16 + o.rpm * .0062, eng = torque(o.rpm) * (th ** .92) * (o.shift > 0 ? .35 : 1) - drag * (1 - th); let Tw = (eng > 0 ? eng * (1 + .85 * slip * coup) * .90 : eng * (turb > 1000 ? 1 : 0)) * gr;
+    const drag = 16 + o.rpm * .0062, eng = torque(o.rpm) * (th ** .92) * (1 - .9 * o.escB) * (o.shift > 0 ? .35 : 1) - drag * (1 - th); let Tw = (eng > 0 ? eng * (1 + .85 * slip * coup) * .90 : eng * (turb > 1000 ? 1 : 0)) * gr;
     const creep = 46 * gr * clamp(1 - turb / 760) * (1 - clamp(o.brk * 3)) * (1 - th); Tw += creep; o.load = clamp(eng / 196);
     F = Tw / C.wheel * (rev ? -1 : 1); if (o.dir === 'N' || o.dir === 'P') F = 0;
     /* 멈추는 힘. 깊이 절반이면 부드러운 정지, 끝까지면 급제동(ABS) */
-    const bp = clamp(o.brk), dec = 10.4 * bp ** 1.25; let Fb = C.m * dec * clamp(Math.abs(o.u) / .18), sgn = Math.sign(o.u) || 0; const maxF = C.m * G * (mf * .58 + mr * .42); o.useB = Math.abs(o.u) > 1.5 ? Math.min(1, Fb / maxF) : 0; o.abs = dec > 0 && Fb > maxF * .97 && Math.abs(o.u) > 1.5 ? 1 : 0; Fb = Math.min(Fb, maxF * .96);
+    const bp = clamp(o.brk), dec = 10.4 * bp ** 1.25; let Fb = C.m * dec * clamp(Math.abs(o.u) / .18), sgn = Math.sign(o.u) || 0; const maxF = C.m * G * (mf * .58 + mr * .42); o.useB = Math.abs(o.u) > 1.5 ? Math.min(1, Fb / maxF) : 0; o.abs = dec > 0 && Fb > maxF * .97 && Math.abs(o.u) > 1.5 ? 1 : 0;
     const Fd = .5 * 1.2 * .28 * 2.25 * o.u * Math.abs(o.u), Fr = C.m * G * (.0115 + roll) * clamp(Math.abs(o.u) / .25) * sgn, Fg = C.m * G * Math.sin(Math.atan(grade));
     const Nf = C.m * (G * C.b - o.ax * C.h) / L, Nr = C.m * G - Nf; let Ff = clamp(F, -Nf * mf * .93, Nf * mf * .93); o.spin = Math.abs(F) > Nf * mf * .93 ? 1 : 0;
-    let Fx = Ff - Fb * sgn - Fd - Fr - Fg;
     /* 옆 힘 */
     const d = o.sw / C.ratio * Math.PI / 180, au = Math.abs(o.u), low = 1 - smooth(1.6, 4.5, au), uu = Math.max(au, 1.2) * (o.u < 0 ? -1 : 1);
-    const af = Math.atan2(o.v + C.a * o.r, Math.abs(uu)) - d * (o.u < 0 ? -1 : 1), ar = Math.atan2(o.v - C.b * o.r, Math.abs(uu)), lf = Math.min(.96, Math.abs(Ff - Fb * sgn * .6) / (Nf * mf)), lr = Math.min(.96, Fb * .4 / (Nr * mr));
-    const tyre = (al, C0, N, mu, x) => { const D = N * mu * .98, c = 1.38, B = C0 / (c * D); return -D * Math.sin(c * Math.atan(B * al)) * Math.sqrt(1 - x * x); };
-    const Yf = tyre(af, 104e3 * (Nf / 8500) ** .8, Nf, mf, lf), Yr = tyre(ar, 128e3 * (Nr / 6800) ** .8, Nr, mr, lr); o.slipF = Math.abs(af); o.slipR = Math.abs(ar); o.useF = Math.abs(Yf) / (Nf * mf); o.useR = Math.abs(Yr) / (Nr * mr);
-    const cs = Math.cos(d), sn = Math.sin(d); let du = (Fx - Yf * sn) / C.m + o.v * o.r, dv = (Yf * cs + Yr) / C.m - o.u * o.r + (rd.bank ? G * rd.val(rd.bank, o.s) * (1 - low) : 0), dr = (C.a * Yf * cs - C.b * Yr) / C.Iz;
+    const af = Math.atan2(o.v + C.a * o.r, Math.abs(uu)) - d * (o.u < 0 ? -1 : 1), ar = Math.atan2(o.v - C.b * o.r, Math.abs(uu));
+    /* 앞이 먼저 밀리게(앞 .93, 뒤 1.03) 만든 보통의 앞바퀴굴림 세단 */
+    const tyre = (al, C0, N, mu, k) => { const D = N * mu * k, c = 1.38, B = C0 / (c * D); return -D * Math.sin(c * Math.atan(B * al)); };
+    let Yf = tyre(af, 104e3 * (Nf / 8500) ** .8, Nf, mf, .93), Yr = tyre(ar, 128e3 * (Nr / 6800) ** .8, Nr, mr, 1.03);
+    /* 제동력 나누기(EBD) : 뒤가 가벼워지면 뒤를 덜 밟는다. 잠김 방지(ABS) : 꺾고 있으면 제동을 7할까지만 써서 꺾을 힘을 남긴다 */
+    const room = (Y, N, mu) => lerp(.96, .70, smooth(.25, .95, Math.abs(Y) / (N * mu))), share = clamp(.92 * Nr / (C.m * G), .08, .42), xf = room(Yf, Nf, mf), xr = room(Yr, Nr, mr) * .94, Bf = Math.min(Fb * (1 - share), Nf * mf * xf), Br = Math.min(Fb * share, Nr * mr * xr), lim = x => Math.sqrt(1 - Math.min(.96, x) ** 2);
+    if (o.useB && Bf + Br < Fb * .97) o.abs = 1; Ff = clamp(Ff, -Nf * mf * xf, Nf * mf * xf); Yf *= lim(Math.abs(Ff - Bf * sgn) / (Nf * mf)) * (1 - .24 * o.escM); Yr *= lim(Br / (Nr * mr));
+    /* 자세 제어(ESC) : 요즘 세단에 꼭 들어 있는 장치. 꼬리가 돌면 바깥 앞바퀴를 잡아 바로 세우고, 앞이 밀리면 엑셀을 줄이고 살짝 제동해 돌 수 있는 빠르기로 낮춘다 */
+    const on = o.u > 0 ? smooth(5, 8, o.u) : 0, mu = (mf + mr) / 2, ref = o.u * d / (L + .0027 * o.u * o.u), cap = .9 * mu * G / Math.max(5, o.u), rr = clamp(ref, -cap, cap), over = Math.sign(o.r) * (o.r - rr) - .07, tail = -Math.sign(o.r) * ar - .085;
+    const k1 = on * clamp(Math.max(over / .16, tail / .07)), k2 = on * smooth(.12, .19, -af * Math.sign(d)) * smooth(.01, .03, Math.abs(d)); o.escM += (k1 - o.escM) * Math.min(1, dt / .05); o.escB += (Math.max(k1 * .6, k2) - o.escB) * Math.min(1, dt / .09);
+    const Mz = -Math.sign(o.r) * o.escM * 4600 * mf, Fe = o.escM * 4600 * mf / (C.track / 2) * .8 + o.escB * 2.4 * C.m * mu * (1 - .8 * o.useB); o.esc = Math.max(o.esc - dt / .5, o.escM > .3 || o.escB > .35 ? 1 : 0);
+    o.slipF = Math.abs(af); o.slipR = Math.abs(ar); o.useF = Math.abs(Yf) / (Nf * mf); o.useR = Math.abs(Yr) / (Nr * mr); const Fx = Ff - (Bf + Br) * sgn - Fe * on - Fd - Fr - Fg;
+    const cs = Math.cos(d), sn = Math.sin(d); let du = (Fx - Yf * sn) / C.m + o.v * o.r, dv = (Yf * cs + Yr) / C.m - o.u * o.r + (rd.bank ? G * rd.val(rd.bank, o.s) * (1 - low) : 0), dr = (C.a * Yf * cs - C.b * Yr + Mz) / C.Iz;
     const u0 = o.u; o.u += du * dt; o.v += dv * dt; o.r += dr * dt;
     /* 아주 느릴 때는 바퀴가 구르는 대로만 간다 */
     const rk = o.u * Math.tan(d) / L; o.r = lerp(o.r, rk, low); o.v = lerp(o.v, rk * C.b, low);
