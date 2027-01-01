@@ -7,11 +7,11 @@ const TQ = [[0, 90], [700, 118], [1500, 158], [2500, 178], [3500, 190], [4500, 1
 const torque = n => { for (let i = 1; i < TQ.length; i++) if (n < TQ[i][0]) return lerp(TQ[i - 1][1], TQ[i][1], (n - TQ[i - 1][0]) / (TQ[i][0] - TQ[i - 1][0])); return 0; };
 
 /* 휴대폰을 기울인 각(도) → 핸들 각(도).
-   큰 핸들에서 12도는 살짝이지만 손에 든 휴대폰에서 12도는 큰 동작이다. 그래서 1도 기울이면 핸들은 GAIN 만큼(시속 60에서 2.8도) 돈다.
-   완만한 굽이는 3~5도, 보통 굽이는 7~10도면 돈다. 빠를수록 배율이 작아 곧은길이 차분하다.
+   큰 핸들에서 12도는 살짝이지만 손에 든 휴대폰에서 12도는 큰 동작이다. 그래서 1도 기울이면 핸들은 GAIN 만큼(시속 60에서 3.6도) 돈다.
+   완만한 굽이는 2~4도, 보통 굽이는 5~8도면 돈다. 빠를수록 배율이 작아 곧은길이 차분하다.
    한가운데 1도 남짓은 무르게 두어 손 떨림이 길에 나타나지 않게 하고, 끝은 앞타이어가 가장 잘 버티는 각(fullOf)에서 멈춘다. 그보다 더 꺾으면 앞이 미끄러져 오히려 덜 돈다 */
-const GAIN = [[0, 4.2], [15, 4.1], [30, 3.7], [45, 3.25], [60, 2.8], [80, 2.4], [100, 2.1], [130, 1.8], [200, 1.5]];
-const gainOf = v => { for (let i = 1; i < GAIN.length; i++) if (v < GAIN[i][0]) { const [a, p] = GAIN[i - 1], [b, q] = GAIN[i]; return lerp(p, q, (v - a) / (b - a)); } return 1.5; };
+const GAIN = [[0, 5.4], [15, 5.25], [30, 4.7], [45, 4.15], [60, 3.6], [80, 3.1], [100, 2.7], [130, 2.3], [200, 1.9]];
+const gainOf = v => { for (let i = 1; i < GAIN.length; i++) if (v < GAIN[i][0]) { const [a, p] = GAIN[i - 1], [b, q] = GAIN[i]; return lerp(p, q, (v - a) / (b - a)); } return 1.9; };
 export const fullOf = kmh => { const v = Math.max(2, kmh / 3.6); return Math.min(CAR.lock * 1.2, (Math.atan(L * 9.0 / (v * v)) * 180 / Math.PI + 3.6) * CAR.ratio); };
 export function wheelOf(tilt, kmh, sens = 1) {
   const d = Math.abs(tilt), w = sens * gainOf(kmh) * (d - .9 * (1 - Math.exp(-d / 1.5))) * (1 + lerp(.6, .3, smooth(10, 60, kmh)) * (d / 30) ** 1.5), F = fullOf(kmh);
