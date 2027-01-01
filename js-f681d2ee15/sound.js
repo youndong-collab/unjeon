@@ -14,14 +14,16 @@ export class Sound {
     const cabin = c.createBiquadFilter(); cabin.type = 'lowpass'; cabin.frequency.value = 560; cabin.Q.value = .5; cabin.connect(this.out);
     const noise = (type, f, q, rate = 1, to = cabin) => { const o = c.createBufferSource(); o.buffer = b; o.loop = true; o.loopEnd = (N - 4000) / c.sampleRate; o.playbackRate.value = rate; const F = c.createBiquadFilter(); F.type = type; F.frequency.value = f; F.Q.value = q; const g = c.createGain(); g.gain.value = 0; o.connect(F); F.connect(g); g.connect(to); o.start(); return { F, g, o }; };
     this.road = noise('lowpass', 260, .4, .8); this.hiss = noise('bandpass', 900, .5, 1.1); this.wind = noise('bandpass', 420, .35, .93); this.tyre = noise('bandpass', 820, 7, 1, this.out);
+    /* 마주 오는 차 : 스쳐 지나는 바람 소리와 경적 */ this.pass = noise('bandpass', 480, .45, .87); this.hornG = c.createGain(); this.hornG.gain.value = 0; this.hornG.connect(cabin); for (const f of [415, 523]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(this.hornG); o.start(); }
   }
   resume() { if (!this.c) return; this.c.resume?.(); this.live = true; } pause() { if (!this.c) return; this.live = false; near(this.out.gain, 0, .05, this.c); } mute(v) { this.off = v; }
-  update(car, ctl, dt, on) {
+  update(car, ctl, dt, on, by, horn) {
     const c = this.c; if (!c || !car) return; if (c.state !== 'running') { this.t0 = (this.t0 ?? 0) + dt; if (this.t0 > 1 && this.live) { this.t0 = 0; c.resume?.().catch?.(() => { }); } return; }
     near(this.out.gain, this.off || this.live === false ? 0 : 2.6, .12, c); const v = Math.abs(car.u), rpm = Math.max(600, car.rpm), f = rpm / 60 * .5, load = ctl.gas, k = (rpm - 600) / 5400;
     for (const o of this.en) near(o.frequency, f, .03, c); near(this.enF.frequency, 300 + 560 * k + 620 * load * (.3 + k), .06, c); near(this.enG.gain, .085 + .07 * k + .14 * load * (.35 + k), .07, c);
     /* 바닥 : 포장길에서는 낮게 웅웅거리고, 풀밭과 자갈(out)이나 연석(kerb)에서 커진다. car.rough 는 빠르기가 곱해진 값이라 여기 쓰면 안 된다 */
     near(this.road.g.gain, Math.min(.30, v * .0064) * (1 + (car.out ?? 0) * 2.6 + (car.kerb ?? 0) * 2), (car.kerb ?? 0) > .1 ? .03 : .1, c); near(this.road.F.frequency, 130 + v * 5, .1, c); near(this.hiss.g.gain, Math.min(.04, v * v * .00003), .1, c); near(this.wind.g.gain, Math.min(.30, v ** 2.4 * .000021), .15, c); near(this.wind.F.frequency, 300 + v * 5, .2, c);
+    { const k = on && by ? 1 / (1 + (by.d / 4.6) ** 2) * Math.min(1, by.v / 30) * (by.c.kind === 'truck' ? 1.5 : 1) : 0; near(this.pass.g.gain, k * .17, .04, c); near(this.pass.F.frequency, 380 + 260 * Math.min(1, k), .08, c); near(this.hornG.gain, on && horn > 0 && by ? .05 * Math.min(1, 26 / Math.max(6, by.d)) : 0, .02, c); }
     const use = Math.max((car.useF ?? 0) / .93, (car.useR ?? 0) / 1.03), q = v > 2 ? Math.max(0, Math.min(1, (use - .86) / .18), Math.min(1, ((car.slipF ?? 0) - .11) / .08)) : 0; /* 세게 밟을수록 타이어가 낮게 울고, 잠김 방지가 걸리면 그 소리가 끊기며 떨린다 */ const qb = Math.max(0, Math.min(1, ((car.useB ?? 0) - .62) / .34)) * (v > 3 ? 1 : 0), cut = car.abs ? .45 + .55 * (Math.sin(c.currentTime * 75) > 0) : 1; near(this.tyre.g.gain, Math.max(q * .32, qb * qb * .20 * cut), car.abs ? .012 : .05, c); near(this.tyre.F.frequency, 760 + v * 6, .1, c);
   }
 }
