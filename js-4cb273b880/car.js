@@ -1,17 +1,20 @@
 /* 차의 움직임. 그림 없이 셈만 한다. 보통의 1.6톤 앞바퀴굴림 2.0 자동변속 세단
    방향 : psi = 머리 방향(길의 th와 같은 뜻), u = 앞으로, v = 오른쪽으로, r = 오른쪽으로 도는 빠르기 */
 import { clamp, lerp, smooth, fbm } from './math.js';
-export const CAR = { m: 1560, Iz: 2650, a: 1.24, b: 1.56, h: .53, track: 1.60, half: .93, nose: 2.05, ratio: 14.4, lock: 460, wheel: .33 };
+export const CAR = { m: 1560, Iz: 2650, a: 1.24, b: 1.56, h: .53, track: 1.60, half: .93, nose: 2.05, ratio: 12.6, lock: 415, wheel: .33 };
 const G = 9.81, L = CAR.a + CAR.b, GEAR = [4.15, 2.37, 1.56, 1.16, .86, .68], FINAL = 3.55, IDLE = 680;
 const TQ = [[0, 90], [700, 118], [1500, 158], [2500, 178], [3500, 190], [4500, 196], [5500, 186], [6200, 168], [6500, 90], [6700, 0]];
 const torque = n => { for (let i = 1; i < TQ.length; i++) if (n < TQ[i][0]) return lerp(TQ[i - 1][1], TQ[i][1], (n - TQ[i - 1][0]) / (TQ[i][0] - TQ[i - 1][0])); return 0; };
 
 /* 휴대폰을 기울인 각(도) → 핸들 각(도).
-   각에 따라 민감도가 다르다 : 작게 기울이면 거의 그대로(곧은길이 차분하게), 가운데는 점점 빠르게, 끝은 다시 완만하게. 느릴수록 배율이 커서 좁은 길도 두 팔을 꼬지 않고 돌 수 있다.
-   끝은 앞타이어가 가장 잘 버티는 각(fullOf)이다. 그보다 더 꺾으면 앞이 미끄러져 오히려 덜 돌기 때문에, 90도 넘게 기울여도 거기서 멈춘다 */
+   큰 핸들에서 12도는 살짝이지만 손에 든 휴대폰에서 12도는 큰 동작이다. 그래서 1도 기울이면 핸들은 GAIN 만큼(시속 60에서 2.8도) 돈다.
+   완만한 굽이는 3~5도, 보통 굽이는 7~10도면 돈다. 빠를수록 배율이 작아 곧은길이 차분하다.
+   한가운데 1도 남짓은 무르게 두어 손 떨림이 길에 나타나지 않게 하고, 끝은 앞타이어가 가장 잘 버티는 각(fullOf)에서 멈춘다. 그보다 더 꺾으면 앞이 미끄러져 오히려 덜 돈다 */
+const GAIN = [[0, 4.2], [15, 4.1], [30, 3.7], [45, 3.25], [60, 2.8], [80, 2.4], [100, 2.1], [130, 1.8], [200, 1.5]];
+const gainOf = v => { for (let i = 1; i < GAIN.length; i++) if (v < GAIN[i][0]) { const [a, p] = GAIN[i - 1], [b, q] = GAIN[i]; return lerp(p, q, (v - a) / (b - a)); } return 1.5; };
 export const fullOf = kmh => { const v = Math.max(2, kmh / 3.6); return Math.min(CAR.lock * 1.2, (Math.atan(L * 9.0 / (v * v)) * 180 / Math.PI + 3.6) * CAR.ratio); };
 export function wheelOf(tilt, kmh, sens = 1) {
-  const t = Math.abs(tilt), d = t < .35 ? t * t / .7 : t - .175, k = smooth(8, 85, kmh), lin = lerp(2.3, 1.02, k), pow = lerp(3.9, 1.25, k), w = sens * d * (lin + pow * (d / 45) ** 1.5), F = fullOf(kmh);
+  const d = Math.abs(tilt), w = sens * gainOf(kmh) * (d - .9 * (1 - Math.exp(-d / 1.5))) * (1 + lerp(.6, .3, smooth(10, 60, kmh)) * (d / 30) ** 1.5), F = fullOf(kmh);
   return Math.sign(tilt) * Math.min(CAR.lock, w / (1 + (w / F) ** 5) ** .2);
 }
 
