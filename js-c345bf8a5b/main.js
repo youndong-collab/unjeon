@@ -7,7 +7,7 @@ import { makeCabin, EYE, MID } from './cabin.js';
 import { loadPhotos, COUNT } from './photo.js';
 import { Post } from './post.js';
 import { Car, Driver, CAR, wheelOf } from './car.js';
-import { input, startTilt, layout, center, bindPedals, readInput, releaseAll } from './input.js';
+import { input, startTilt, layout, center, bindPedals, readInput, readView, releaseAll } from './input.js';
 import { Sound } from './sound.js';
 import * as country from './country.js';
 import * as circuit from './circuit.js';
@@ -25,8 +25,10 @@ const SB = 50, SM = 2048, sun = new T.DirectionalLight(new T.Color(...L.sunCol),
 { const g = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), o = new T.Group(); for (const [w, h, d, y, z] of [[1.84, .62, 4.5, .62, 0], [1.5, .5, 2.5, 1.18, .35]]) { const b = new T.Mesh(new T.BoxGeometry(w, h, d), g); b.position.set(0, y, z); b.castShadow = true; o.add(b); } world.add(o); W.body = o; }
 const post = new Post(renderer, num('ms', 4)), cam = new T.PerspectiveCamera(40, 2, .5, 6000), inner = new T.PerspectiveCamera(40, 2, .05, 20), car3 = new T.Object3D(), M4 = new T.Matrix4(); cam.matrixAutoUpdate = false;
 /* 가로 시야각을 먼저 정하고, 지평선을 화면 가운데보다 조금 위에 둔다(기둥이 기울어 보이지 않게 렌즈를 밀어서) */
-const HFOV = num('fov', 84), SKYLINE = num('sky', .405); let VW = 874, VH = 402, scale = num('scale', STILL ? 1 : .74), DPR = 1;
-function fit(lock) { [VW, VH] = layout(stage, lock === true); DPR = Math.min(devicePixelRatio, num('dpr', 3)); renderer.setPixelRatio(DPR); renderer.setSize(VW, VH, false); const tx = Math.tan(HFOV * Math.PI / 360), H = 2 * tx * VH / VW; for (const c of [cam, inner]) { const n = c.near; c.projectionMatrix.makePerspective(-tx * n, tx * n, H * SKYLINE * n, -H * (1 - SKYLINE) * n, n, c.far); c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); } post.size(VW * DPR * scale, VH * DPR * scale); }
+const HFOV = num('fov', 84), SKYLINE = num('sky', .405); let VW = 874, VH = 402, LV = num('tilt', 0), scale = num('scale', STILL ? 1 : .74), DPR = 1;
+function fit(lock) { [VW, VH] = layout(stage, lock === true); DPR = Math.min(devicePixelRatio, num('dpr', 3)); renderer.setPixelRatio(DPR); renderer.setSize(VW, VH, false); const tx = Math.tan(HFOV * Math.PI / 360), H = 2 * tx * VH / VW; for (const c of [cam, inner]) { const n = c.near; c.projectionMatrix.makePerspective(-tx * n, tx * n, H * SKYLINE * n, -H * (1 - SKYLINE) * n, n, c.far); c.userData.P = c.projectionMatrix.clone(); } level(LV); post.size(VW * DPR * scale, VH * DPR * scale); }
+/* 휴대폰을 돌린 만큼 그림을 화면 한가운데를 축으로 반대로 돌린다. 보닛과 지평선이 늘 수평으로 보인다. a = 오른쪽으로 돌린 각(도) */
+function level(a) { LV = a; const c = Math.cos(a * D2R), s = Math.sin(a * D2R), k = VW / VH; for (const o of [cam, inner]) { o.projectionMatrix.set(c, -s / k, 0, 0, s * k, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1).multiply(o.userData.P); o.projectionMatrixInverse.copy(o.projectionMatrix).invert(); } }
 /* ---- 차와 눈의 자리 ---- */
 const car = which === 'country' ? new Car(W.C) : null, driver = car && new Driver(car), BACK = .32; let lit = 1;
 function put(s, off = 1.75, kmh = 58, steer) { car.reset(s, off); car.u = kmh / 3.6; car.rpm = st.rpm; car.gear = 5; car.still = true; const k = W.C.at(s).k; car.sw = steer ?? (Math.atan(k * 2.8) + .0027 * k * car.u ** 2) / D2R * CAR.ratio; car.ay = car.u * car.u * k; for (let i = 0; i < 90; i++) car.body(1 / 60); }
@@ -73,8 +75,8 @@ function ui() { $('gas').style.setProperty('--p', ctl.gas.toFixed(3)); $('brake'
 function adapt(d) { if (Q.has('scale') || STILL) return; ms += (d - ms) * .05; if (++seen < 90) return; if (d > 21) slow++; else slow = Math.max(0, slow - .25); if (ms < 17.4) fast++; else fast = 0; if (slow > 22) { cap = Math.min(cap, scale - .01); scale = Math.max(.42, scale - .09); slow = fast = 0; seen = 30; fit(true); } else if (fast > 420 && scale < Math.min(1, cap) - .05) { scale = Math.min(1, scale + .07); fast = 0; seen = 30; fit(true); } }
 const PROF = Q.has('prof') ? (window.PROF = {}) : null, tm = (n, f) => { if (!PROF) return f(); const a = performance.now(); f(); (PROF[n] ??= []).push(performance.now() - a); };
 function loop(t) {
-  requestAnimationFrame(loop); const d = Math.min(100, t - last); last = t; if (mode === 'pause') return; const dt = d / 1000; if (mode === 'drive') { sim(Math.min(dt, .05)); ui(); adapt(d); } else if (mode === 'ready') { readInput(dt); car.sw += (clamp(wheelOf(input.tilt, 40), -200, 200) - car.sw) * Math.min(1, dt * 12); }
-  snd.update(car, ctl, dt, mode === 'drive'); tm('pose', () => pose(dt)); if (t - tN > 330) { tN = t; tG = t - 30; tm('nav', nav); } else if (t - tG > 82) { tG = t; tm('gauge', gauges); } tm('draw', () => draw(false)); if (Q.has('fps')) $('fps').textContent = `${(1000 / ms).toFixed(0)}장 ${Math.round(scale * 100)}% ${renderer.info.render.calls}번 ${(renderer.info.render.triangles / 1000) | 0}k`;
+  requestAnimationFrame(loop); const d = Math.min(100, t - last); last = t; const dt = d / 1000; if (mode === 'pause') { readView(dt); if (Math.abs(input.view - LV) > .25) { level(input.view); draw(false); } return; } if (mode === 'drive') { sim(Math.min(dt, .05)); ui(); adapt(d); } else if (mode === 'ready') { readInput(dt); car.sw += (clamp(wheelOf(input.tilt, 40), -200, 200) - car.sw) * Math.min(1, dt * 12); }
+  snd.update(car, ctl, dt, mode === 'drive'); level(mode === 'drive' ? input.view : 0); tm('pose', () => pose(dt)); if (t - tN > 330) { tN = t; tG = t - 30; tm('nav', nav); } else if (t - tG > 82) { tG = t; tm('gauge', gauges); } tm('draw', () => draw(false)); if (Q.has('fps')) $('fps').textContent = `${(1000 / ms).toFixed(0)}장 ${Math.round(scale * 100)}% ${renderer.info.render.calls}번 ${(renderer.info.render.triangles / 1000) | 0}k`;
 }
 /* ---- 시작과 쉼 ---- */
 const show = m => { mode = m; document.body.dataset.mode = m; }; let wake = null;
@@ -88,5 +90,5 @@ addEventListener('resize', () => { fit(mode === 'drive'); if (STILL) { pose(0); 
 fit(); pose(0); gauges(); nav(); tick(); await wait();
 if (!STILL) { const both = [world, cab.scene].map((s, i) => renderer.compileAsync?.(s, i ? inner : cam).catch(() => { })); await Promise.all(both); } draw(true); renderer.getContext().finish(); lap('first'); if (STILL) { draw(true); draw(true); }
 window.STAT = { times, build: Math.round(performance.now() - clock), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, prog: renderer.info.programs.length, tex: renderer.info.memory.textures, trees: W.trees, ms: () => ms, scale: () => scale }; document.title = STILL || AUTO ? JSON.stringify({ ...STAT }) : '운전석';
-if (STILL) { show('still'); window.SHOOT = (...a) => { put(...a); pose(0); gauges(); nav(); draw(true); draw(true); return renderer.info.render.calls + '번 ' + (renderer.info.render.triangles / 1000 | 0) + 'k'; }; } else { show('title'); if (AUTO) { const f = num('warp', 0); if (Q.has('s')) car.reset(st.s); for (let i = 0; i < f * 60; i++) sim(1 / 60); held = false; show('drive'); } last = performance.now(); requestAnimationFrame(loop); }
+if (STILL) { show('still'); window.SHOOT = (s, o, k, w, a = num('tilt', 0)) => { put(s, o, k, w ?? (a ? wheelOf(a, k ?? 58) : undefined)); level(a); pose(0); gauges(); nav(); draw(true); draw(true); return renderer.info.render.calls + '번 ' + (renderer.info.render.triangles / 1000 | 0) + 'k'; }; } else { show('title'); if (AUTO) { const f = num('warp', 0); if (Q.has('s')) car.reset(st.s); for (let i = 0; i < f * 60; i++) sim(1 / 60); held = false; show('drive'); } last = performance.now(); requestAnimationFrame(loop); }
 document.body.classList.add('ready');

@@ -17,7 +17,7 @@ export function makeCabin(env, look) {
   M.plastic = std(0x232427, .64); M.dark = std(0x08080a, .85); M.gloss = std(0x050507, .09, { envMapIntensity: .8 });
   M.metal = std(0xa4a7ab, .34, { metalness: 1, normalMap: nm(brushed, 6), normalScale: new T.Vector2(.25, .25), envMapIntensity: .9 });
   M.cloth = std(0x8d8981, .97, { normalMap: nm(weave, 22), normalScale: new T.Vector2(.6, .6), side: 2 });
-  M.thread = std(0x8b8d92, .8);
+  M.thread = std(0x8b8d92, .8); M.roof = M.cloth.clone(); M.roof.color.set(0x92979f); M.floor = std(0x1b1b1d, 1, { normalMap: nm(weave, 30), normalScale: new T.Vector2(.8, .8), side: 2 });
   M.body = new T.MeshPhysicalMaterial({ color: look.body ?? 0x2b3a4a, metalness: .55, roughness: .38, clearcoat: 1, clearcoatRoughness: .04, envMapIntensity: 1.05, side: 2 });
   M.rubber = std(0x0b0b0c, .8);
   const add = (g, m, { cast = true, recv = true, to = S } = {}) => { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = recv; to.add(o); return o; };
@@ -54,6 +54,13 @@ export function makeCabin(env, look) {
   /* 왼쪽 전조등 단추 */
   add(at(rbox(.075, .03, .01, .004), -.33, -.36, -.729, -.2), M.gloss);
 
+  /* ---- 대시보드 아래 : 핸들을 크게 꺾어 그림이 돌아가면 보인다. 무릎 덮개, 바닥, 가운데 콘솔, 발 페달 ---- */
+  add(loft(sweep([[-.76, -.60], [-.775, -.622], [-.82, -.634], [-.98, -.640], [-1.22, -.66]]), { flip: true }), M.plastic);
+  add(loft([X0 - .04, MID, X1 + .04].map(x => [[-1.24, -.60], [-1.22, -.74], [-1.13, -.86], [-.98, -.925], [-.6, -.94], [.6, -.94]].map(([z, y]) => [x, y, z]))), M.floor);
+  add(at(rbox(.215, .42, .95, .03, 5), MID, -.735, -.30), M.soft); add(at(rbox(.165, .012, .36, .005), MID, -.523, -.52), M.gloss); add(at(rbox(.171, .010, .366, .006), MID, -.5245, -.52), M.metal);
+  add(at(new T.CylinderGeometry(.021, .027, .018, 28), MID, -.510, -.50), M.metal); add(at(rbox(.040, .066, .050, .016, 6), MID, -.474, -.497, -.18), M.hide);
+  add(at(rbox(.088, .052, .016, .008, 4), .015, -.775, -1.045, -.5), M.rubber); add(at(rbox(.016, .20, .016, .005), .015, -.69, -1.10, -.25), M.metal); add(at(rbox(.050, .155, .014, .008, 4), .135, -.80, -1.035, -.55), M.rubber);
+
   /* ---- 핸들 ---- */
   const col = new T.Group(), wheel = new T.Group(); col.position.set(0, WHEEL.y, WHEEL.z); col.rotation.x = WHEEL.lean; S.add(col); col.add(wheel);
   { const R = WHEEL.r, rows = [], n = 128, k = 20;
@@ -78,9 +85,9 @@ export function makeCabin(env, look) {
   const curve = (pts, n) => new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p))).getPoints(n).map(p => p.toArray());
   const pillar = s => { const X = x => MID + s * (MID - x); return curve([[X(-.515), -.26, -1.20], [X(-.485), -.10, -.965], [X(-.452), .05, -.735], [X(-.40), .185, -.50], [X(-.36), .25, -.34]], 24); };
   for (const s of [1, -1]) { beam(pillar(s), M.cloth, .074, .06, { w: Array.from({ length: 25 }, (_, i) => lerp(.082, .07, i / 24)) }); const q = pillar(s).map(([x, y, z]) => [x - s * .037, y + .002, z - .026]); beam(q, M.rubber, .012, .022); }
-  add(loft([[-.44, .151, -.51], [-.1, .151, -.487], [MID, .150, -.478], [.82, .151, -.487], [1.16, .151, -.51]].map(([x, y, z]) => [[x, y + .012, z - .012], [x, y, z - .006], [x, y - .002, z + .012], [x, y + .012, z + .05], [x, y + .03, z + .2], [x, y + .045, z + .7]]), { flip: false }), M.cloth);
-  for (const x of [-.02, .74]) add(at(rbox(.40, .012, .15, .006), x, .190, -.385, .16), M.cloth);      // 햇빛 가리개
-  const door = s => { const X = x => MID + s * (MID - x); add(loft(Array.from({ length: 16 }, (_, i) => { const z = lerp(-1.02, .5, i / 15), t = smooth(-1.02, -.7, z), y = lerp(-.222, -.235, t); return [[X(-.56), y - .012, z], [X(-.545), y, z], [X(-.515), y - .002, z], [X(-.495), y - .018, z], [X(-.488), y - .06, z], [X(-.478), y - .12, z], [X(-.46), y - .2, z], [X(-.455), y - .4, z]]; }), { flip: s < 0 }), M.soft); };
+  add(loft([[-.44, .151, -.51], [-.1, .151, -.487], [MID, .150, -.478], [.82, .151, -.487], [1.16, .151, -.51]].map(([x, y, z]) => [[x, y + .012, z - .012], [x, y, z - .006], [x, y - .002, z + .012], [x, y + .012, z + .05], [x, y + .03, z + .2], [x, y + .045, z + .7]]), { flip: false }), M.roof);
+  for (const x of [-.02, .74]) add(at(rbox(.40, .012, .15, .006), x, .190, -.385, .16), M.roof);      // 햇빛 가리개
+  const door = s => { const X = x => MID + s * (MID - x); add(loft(Array.from({ length: 16 }, (_, i) => { const z = lerp(-1.02, .5, i / 15), t = smooth(-1.02, -.7, z), y = lerp(-.222, -.235, t); return [[X(-.56), y - .012, z], [X(-.545), y, z], [X(-.515), y - .002, z], [X(-.495), y - .018, z], [X(-.488), y - .06, z], [X(-.478), y - .12, z], [X(-.46), y - .2, z], [X(-.455), y - .4, z], [X(-.45), y - .72, z]]; }), { flip: s < 0 }), M.soft); };
   door(1); door(-1);
   /* 문 거울 */
 
