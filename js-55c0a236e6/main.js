@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { lerp, clamp, smooth } from './kit.js';
 import { setAir, makeSky, skyLight } from './sky.js';
-import { makeCabin, EYE, MID } from './cabin.js';
+import { makeCabin, MID } from './cabin.js';
 import { loadPhotos, COUNT } from './photo.js';
 import { Post } from './post.js';
 import { Car, Driver, wheelOf, steerFor, cornerAt } from './car.js';
@@ -25,7 +25,7 @@ renderer.toneMapping = T.AgXToneMapping; renderer.toneMappingExposure = num('ex'
 let step = 0; const STEPS = COUNT + (RACE ? 15 : 15) + 3, tick = () => { step++; $('bar').style.width = Math.min(100, step / STEPS * 100) + '%'; }, wait = () => new Promise(r => setTimeout(r)), times = {}, clock = performance.now(); let mark = clock; const lap = n => { const t = performance.now(); times[n] = Math.round(t - mark); mark = t; };
 setAir(mod.look); await loadPhotos(tick); lap('photo');
 const W = await mod.build(renderer, tick), L = W.look; lap('land'); await wait();
-const env = skyLight(renderer, L, L.ground), cab = makeCabin(env, L); if (RACE) Post.inside(cab.scene); lap('cabin'); tick(); await wait();
+const env = skyLight(renderer, L, L.ground), cab = makeCabin(env, L, RACE); if (RACE) Post.inside(cab.scene); lap('cabin'); tick(); await wait();
 const world = new T.Scene(); world.fog = new T.Fog(0xffffff, 1, 2); world.environment = env; world.environmentIntensity = num('env', .58); world.add(makeSky(L), W.group);
 const SB = 50, SM = 2048, sun = new T.DirectionalLight(new T.Color(...L.sunCol), L.sunPow); sun.castShadow = true; sun.shadow.mapSize.set(SM, SM); Object.assign(sun.shadow.camera, { left: -SB, right: SB, top: SB, bottom: -SB, near: 1, far: 420 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .06; sun.shadow.radius = 1.6; world.add(sun, sun.target);
 /* 내 차가 길에 드리우는 그림자 */
@@ -53,10 +53,10 @@ function put(s, off = RACE ? W.C.val(W.C.ideal, s) : 1.75, kmh = RACE ? W.C.val(
 if (STILL) put(st.s, st.off, st.kmh, Q.has('steer') ? st.steer : undefined);
 function pose(dt) {
   MOVE.value = Math.abs(car.u) / 60;
-  const psi = car.psi, S = Math.sin(psi), K = Math.cos(psi), x = car.x - S * BACK - K * MID, z = car.z + K * BACK - S * MID, y = car.yG + car.heave + car.buzz + EYE, p = car.pG + car.pitch + st.pitch * D2R, r = -(car.rG + car.roll) + st.roll * D2R, hx = car.headX, hz = car.headZ; cab.wheel.rotation.z = -car.sw * D2R; W.body.position.set(car.x, car.yG, car.z); W.body.rotation.set(car.pG, -psi, -car.rG, 'YXZ');
+  const psi = car.psi, S = Math.sin(psi), K = Math.cos(psi), x = car.x - S * BACK - K * MID, z = car.z + K * BACK - S * MID, y = car.yG + car.heave + car.buzz + cab.eye, p = car.pG + car.pitch + st.pitch * D2R, r = -(car.rG + car.roll) + st.roll * D2R, hx = car.headX, hz = car.headZ; cab.wheel.rotation.z = -car.sw * D2R; W.body.position.set(car.x, car.yG, car.z); W.body.rotation.set(car.pG, -psi, -car.rG, 'YXZ');
   car3.position.set(x, y, z); car3.rotation.set(p, -psi, r, 'YXZ'); car3.updateMatrixWorld(true); cam.matrix.copy(car3.matrixWorld).multiply(M4.makeTranslation(hx, 0, hz)); cam.matrixWorldNeedsUpdate = true; inner.position.set(hx, 0, hz);
   /* 그림자가 기어다니지 않게, 빛의 방향에서 본 격자에 맞춰 옮긴다 */
-  const f = new T.Vector3(x + Math.sin(psi) * 30, y - EYE, z - Math.cos(psi) * 30), lm = new T.Matrix4().lookAt(L.sunDir, new T.Vector3(), new T.Vector3(0, 1, 0)), li = lm.clone().invert(), tx = 2 * SB / SM; f.applyMatrix4(li); f.x = Math.round(f.x / tx) * tx; f.y = Math.round(f.y / tx) * tx; f.applyMatrix4(lm); sun.target.position.copy(f); sun.position.copy(f).addScaledVector(L.sunDir, 200);
+  const f = new T.Vector3(x + Math.sin(psi) * 30, y - cab.eye, z - Math.cos(psi) * 30), lm = new T.Matrix4().lookAt(L.sunDir, new T.Vector3(), new T.Vector3(0, 1, 0)), li = lm.clone().invert(), tx = 2 * SB / SM; f.applyMatrix4(li); f.x = Math.round(f.x / tx) * tx; f.y = Math.round(f.y / tx) * tx; f.applyMatrix4(lm); sun.target.position.copy(f); sun.position.copy(f).addScaledVector(L.sunDir, 200);
   const inv = new T.Quaternion().setFromRotationMatrix(car3.matrixWorld).invert(), d = L.sunDir.clone().applyQuaternion(inv); cab.sun.position.copy(d).multiplyScalar(4).add(cab.sun.target.position); cab.scene.environmentRotation.set(0, psi, 0);
   /* 나무 그늘에 들어가면 차 안도 어두워진다 */
   if (W.shade) { let s = 0; for (const o of [-.4, .6, 1.6]) s += W.shade.at(x + Math.sin(psi) * o + Math.cos(psi) * .3, z - Math.cos(psi) * o + Math.sin(psi) * .3) / 3; lit += (s - lit) * (dt ? Math.min(1, dt * 24) : 1); } cab.light(lit); W.update?.(x, z, performance.now() / 1000); cars?.show();
@@ -66,12 +66,12 @@ function pose(dt) {
 let P0 = null, tDrive = 0;
 /* 다음 굽이를 편하게 돌 수 있는 빠르기(옆으로 0.5g)와 굽이 들머리까지 남은 거리 */
 function nextTurn() { const C = W.C, T0 = nextTurn.T ??= C.turns.map(t => { let v = 1e9, at = t.s0; for (let s = t.s0 - 20; s < t.s1 + 20; s += 2) { const q = Math.min(75, cornerAt(C.val(C.kLine, C.wrap(s)), car.C.advise, car.C)); if (q < v) { v = q; at = s; } } return { s0: t.s0, at, v, kmh: Math.round(v * 3.6 / 5) * 5, right: t.R > 0 }; }), t = T0.find(t => t.at > car.s) ?? T0[0], go = a => { const d = a - car.s; return d < -C.L / 2 ? d + C.L : d; }, far = Math.max(0, go(t.s0)), room = Math.max(4, go(t.at) - 12); return { kmh: t.kmh, right: t.right, far, hurry: (car.u * car.u - t.v * t.v) / 2 / room > car.C.hurry }; }
-function gauges() { const line = RACE ? { turn: nextTurn(), line3: laps.n ? laps.n + '랩째' : '출발 전' } : { line1: (car.odo / 1000).toFixed(1) + ' km', line2: '평균 ' + (tDrive > 5 ? Math.round(car.odo / tDrive * 3.6) : 0) + ' km/h', line3: '바깥 17°C' }; cab.gauges({ kmh: car.kmh, rpm: car.rpm, gear: RACE && car.dir === 'D' ? car.gear : car.dir, dial: car.C.dial, fuel: .68, esc: car.esc > 0, ...line }); }
+function gauges() { const line = RACE ? { turn: nextTurn(), abs: car.abs > 0, time: laps.run ? mmss(laps.t).slice(0, -1) : '-', gap: laps.diff == null ? '-' : signed(laps.diff), ahead: laps.diff == null ? null : laps.diff <= 0 } : { line1: (car.odo / 1000).toFixed(1) + ' km', line2: '평균 ' + (tDrive > 5 ? Math.round(car.odo / tDrive * 3.6) : 0) + ' km/h', line3: '바깥 17°C' }; cab.gauges({ kmh: car.kmh, rpm: car.rpm, gear: RACE && car.dir === 'D' ? car.gear : car.dir, dial: car.C.dial, fuel: .68, esc: car.esc > 0, ...line }); }
 function nav() {
   P0 ??= Array.from({ length: Math.ceil(W.C.L / 8) }, (_, i) => { const q = W.C.at(i * 8); return [q.x, q.z]; }); const now = new Date(2027, 8, 20, 10, 20 + tDrive / 60), clock = `오전 ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`; if (note && !note.row) return cab.nav({ note }); const rows = R => { if (note?.row) R[2] = [note.row, note.val, true]; return R; }, G = rivalOn && laps.ghost(), gp = G && W.C.pos(G.s, 0);
-  /* 서킷 : 한 바퀴를 다 보여 준다. 출발하는 곧은길이 위에 오게 눕힌다 */
-  if (RACE) { const B = nav.box ??= P0.reduce((b, [x, z]) => [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], z), Math.max(b[3], z)], [1e9, -1e9, 1e9, -1e9]), k = .485, f = (x, z) => [280 - (z - (B[2] + B[3]) / 2) * k, 176 + (x - (B[0] + B[1]) / 2) * k], fin = laps.run ? laps : null; nav.map ??= P0.map(p => f(...p));
-    const q = W.C.pos(0, -14), e = W.C.pos(0, 14); cab.nav({ name: W.name, map: nav.map, line: [f(q[0], q[2]), f(e[0], e[2])], thin: true, here: f(car.x, car.z), mate: gp && f(gp[0], gp[2]), head: car.psi + Math.PI / 2, loop: true, mapBg: '#151b22', clock, rows: rows([['이번 랩', fin ? mmss(laps.t).slice(0, -1) : '-'], ['가장 빠른 랩', mmss(laps.best?.t)], ['차이', signed(laps.diff)]]) }); return; }
+  /* 서킷 : 한 바퀴를 다 보여 준다. 출발하는 곧은길이 위에 오게 눕힌다. 핸들을 크게 꺾으면 앞 화면이 가리므로 단수와 속도를 여기에도 띄우고, 자세 제어가 도우면 주황색이 된다 */
+  if (RACE) { const B = nav.box ??= P0.reduce((b, [x, z]) => [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], z), Math.max(b[3], z)], [1e9, -1e9, 1e9, -1e9]), k = .485, f = (x, z) => [280 - (z - (B[2] + B[3]) / 2) * k, 176 + (x - (B[0] + B[1]) / 2) * k]; nav.map ??= P0.map(p => f(...p));
+    const q = W.C.pos(0, -14), e = W.C.pos(0, 14); cab.nav({ name: W.name, map: nav.map, line: [f(q[0], q[2]), f(e[0], e[2])], thin: true, here: f(car.x, car.z), mate: gp && f(gp[0], gp[2]), head: car.psi + Math.PI / 2, loop: true, mapBg: '#151b22', clock, rows: rows([[car.dir === 'D' ? car.gear + '단' : car.dir, Math.round(car.kmh) + ' km/h', car.esc > 0], ['가장 빠른 랩', mmss(laps.best?.t)], ['차이', signed(laps.diff)]]) }); return; }
   const c = Math.cos(-car.psi), n = Math.sin(-car.psi), k = .62, left = (laps.run ? W.C.wrap(MARK - car.s - .01) : W.C.L) / 1000, T = ([x, z]) => { const a = x - car.x, b = z - car.z; return [250 + (a * c - b * n) * k, 250 + (a * n + b * c) * k]; }, e = [-22, 22].map(o => { const p = W.C.pos(MARK, o); return T([p[0], p[2]]); });
   cab.nav({ name: W.name, map: P0.map(T), line: e, here: [250, 250], mate: gp && T([gp[0], gp[2]]), head: 0, loop: true, mapBg: '#12201c', clock, rows: rows([['제한 속도', lim(car.s) + ' km/h'], ['이번 바퀴', laps.run ? mmss(laps.t).slice(0, -1) : '-'], laps.best && laps.run ? ['차이', signed(laps.diff)] : ['남은 거리', left.toFixed(1) + ' km']]) });
 }
@@ -84,7 +84,7 @@ function mirror(i) {
 }
 function draw(both) {
   renderer.info.reset(); renderer.shadowMap.needsUpdate = true; if (both) { mirror(0); mirror(1); } else mirror(frameNo & 1);
-  renderer.setRenderTarget(post.rt); renderer.clear(); renderer.render(world, cam); renderer.clearDepth(); renderer.shadowMap.needsUpdate = true; renderer.render(cab.scene, inner); if (RACE && !Q.has('noblur')) post.move(cam, MOVE.value, car.r / 60, EYE); post.end(frameNo++, scale);
+  renderer.setRenderTarget(post.rt); renderer.clear(); renderer.render(world, cam); renderer.clearDepth(); renderer.shadowMap.needsUpdate = true; renderer.render(cab.scene, inner); if (RACE && !Q.has('noblur')) post.move(cam, MOVE.value, car.r / 60, cab.eye); post.end(frameNo++, scale);
 }
 /* ---- 달리기 ---- */
 const snd = new Sound(RACE); let mode = 'title', last = 0, acc = 0, tG = 0, tN = 0, held = true, ms = 16.7; const ctl = { wheel: 0, gas: 0, brake: 0 }, pace = new Pace(scale);
