@@ -1,6 +1,7 @@
 /* 차 안에서 들리는 소리. 엔진(세단 4기통, 경주차 6기통), 노면, 바람, 타이어. 세단은 실내라서 모두 먹먹하고 작다. 경주차는 막아 주는 것이 없어 엔진이 크고 날카로우며 곧은 톱니 변속기가 운다.
    크기는 시험도구/소리시험.mjs 로 잰다. 고르게 달릴 때 엔진과 바닥·바람이 비슷하고, 세게 밟으면 엔진이 앞선다 */
-const near = (p, v, t, c) => p.setTargetAtTime(v, c.currentTime, t);
+/* 바뀐 것이 들릴 만할 때만 적는다. 사파리는 적은 것을 지우지 않고 쌓아 두며 소리를 낼 때마다 처음부터 훑으므로, 많이 쌓이면 지금 값만 남기고 비운다 */
+const near = (p, v, t, c) => { if (p.was !== undefined && Math.abs(v - p.was) < Math.abs(p.was) * .005 + 1e-5) return; p.was = v; if ((p.many = (p.many ?? 0) + 1) > 150) { const q = p.value; p.cancelScheduledValues(0); p.setValueAtTime(q, c.currentTime); p.many = 0; } p.setTargetAtTime(v, c.currentTime, t); };
 export class Sound {
   constructor(race = false) { this.off = false; this.race = race; }
   start() {
@@ -19,7 +20,7 @@ export class Sound {
   resume() { if (!this.c) return; this.c.resume?.(); this.live = true; } pause() { if (!this.c) return; this.live = false; near(this.out.gain, 0, .05, this.c); } mute(v) { this.off = v; }
   update(car, ctl, dt, on, by, horn) {
     const c = this.c; if (!c || !car) return; if (c.state !== 'running') { this.t0 = (this.t0 ?? 0) + dt; if (this.t0 > 1 && this.live) { this.t0 = 0; c.resume?.().catch?.(() => { }); } return; }
-    near(this.out.gain, this.off || this.live === false ? 0 : 2.6, .12, c); const v = Math.abs(car.u), rpm = Math.max(600, car.rpm), f = rpm / 60 * .5, load = ctl.gas, k = (rpm - 600) / 5400;
+    if ((this.gap = (this.gap ?? 1) + dt) < .03) return; this.gap = 0; near(this.out.gain, this.off || this.live === false ? 0 : 2.6, .12, c); const v = Math.abs(car.u), rpm = Math.max(600, car.rpm), f = rpm / 60 * .5, load = ctl.gas, k = (rpm - 600) / 5400;
     for (const o of this.en) near(o.frequency, f, this.race ? .012 : .03, c); if (this.race) { const k = Math.min(1, Math.max(0, (rpm - 1150) / 7600)), cut = car.shift > 0 ? .3 : 1; near(this.enF.frequency, 420 + 1500 * k + 900 * load * (.3 + k), .04, c); near(this.enG.gain, (.020 + .021 * k + .046 * load * (.3 + k)) * cut, cut < 1 ? .008 : .03, c); near(this.whine.frequency, 260 + v * 21, .04, c); near(this.whineG.gain, Math.min(.006, v * .00014) * (.4 + .6 * load), .08, c); } else near(this.enF.frequency, 300 + 560 * k + 620 * load * (.3 + k), .06, c); if (!this.race) near(this.enG.gain, .085 + .07 * k + .14 * load * (.35 + k), .07, c);
     /* 바닥 : 포장길에서는 낮게 웅웅거리고, 풀밭과 자갈(out)이나 연석(kerb)에서 커진다. car.rough 는 빠르기가 곱해진 값이라 여기 쓰면 안 된다 */
     near(this.road.g.gain, Math.min(.30, v * .0064) * (1 + (car.out ?? 0) * 2.6 + (car.kerb ?? 0) * 2), (car.kerb ?? 0) > .1 ? .03 : .1, c); near(this.road.F.frequency, 130 + v * 5, .1, c); near(this.hiss.g.gain, Math.min(.04, v * v * .00003), .1, c); near(this.wind.g.gain, Math.min(.30, v ** 2.4 * .000021), .15, c); near(this.wind.F.frequency, 300 + v * 5, .2, c);

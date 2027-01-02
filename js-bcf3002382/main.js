@@ -15,7 +15,7 @@ import * as pass from './pass.js';
 import * as circuit from './circuit.js';
 import { MOVE } from './land.js';
 import { Pace } from './pace.js';
-import { probe } from './probe.js';
+import { probe, ride } from './probe.js';
 import { load, add, day, TOP } from './rank.js';
 import { Grade, MOUNTAIN } from './grade.js';
 import { Traffic } from './traffic.js';
@@ -28,14 +28,14 @@ let step = 0; const STEPS = COUNT + (RACE ? 15 : 15) + 3, tick = () => { step++;
 setAir(mod.look); await loadPhotos(tick); lap('photo');
 const W = await mod.build(renderer, tick), L = W.look; lap('land'); await wait();
 const env = skyLight(renderer, L, L.ground), cab = makeCabin(env, L, RACE); if (RACE) Post.inside(cab.scene); lap('cabin'); tick(); await wait();
-const world = new T.Scene(); world.fog = new T.Fog(0xffffff, 1, 2); world.environment = env; world.environmentIntensity = num('env', .58); world.add(makeSky(L), W.group);
+const world = new T.Scene(); world.fog = new T.Fog(0xffffff, 1, 2); world.environment = env; world.environmentIntensity = num('env', .58); const sky = makeSky(L); /* 하늘은 바깥의 맨 뒤에서, 아무것도 없는 곳에만 칠한다 */ sky.material.depthTest = true; sky.renderOrder = 10; sky.material.vertexShader = sky.material.vertexShader.replace(/\}\s*$/, ' gl_Position.z=gl_Position.w; }'); world.add(sky, W.group);
 const SB = 50, SM = 2048, sun = new T.DirectionalLight(new T.Color(...L.sunCol), L.sunPow); sun.castShadow = true; sun.shadow.mapSize.set(SM, SM); Object.assign(sun.shadow.camera, { left: -SB, right: SB, top: SB, bottom: -SB, near: 1, far: 420 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .06; sun.shadow.radius = 1.6; world.add(sun, sun.target);
 /* 내 차가 길에 드리우는 그림자 */
 { const g = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), o = new T.Group(); for (const [w, h, d, y, z] of [[1.84, .62, 4.5, .62, 0], [1.5, .5, 2.5, 1.18, .35]]) { const b = new T.Mesh(new T.BoxGeometry(w, h, d), g); b.position.set(0, y, z); b.castShadow = true; o.add(b); } world.add(o); W.body = o; }
 const post = new Post(renderer, num('ms', 4)), cam = new T.PerspectiveCamera(40, 2, .5, 6000), inner = new T.PerspectiveCamera(40, 2, .05, 20), car3 = new T.Object3D(), M4 = new T.Matrix4(); cam.matrixAutoUpdate = false;
 /* 가로 시야각을 먼저 정하고, 지평선을 화면 가운데보다 조금 위에 둔다(기둥이 기울어 보이지 않게 렌즈를 밀어서) */
-const HFOV = num('fov', 84), SKYLINE = num('sky', .405); let VW = 874, VH = 402, LV = num('tilt', 0), scale = num('scale', STILL ? 1 : clamp(+(KEEP('unjeonSharp-' + which) ?? (HILL ? .66 : .74)) || .74, .5, .9)), DPR = 1;
-function fit(lock) { [VW, VH] = layout(stage, lock === true); DPR = Math.min(devicePixelRatio, num('dpr', 3)); renderer.setPixelRatio(DPR); renderer.setSize(VW, VH, false); const tx = Math.tan(HFOV * Math.PI / 360), H = 2 * tx * VH / VW; for (const c of [cam, inner]) { const n = c.near; c.projectionMatrix.makePerspective(-tx * n, tx * n, H * SKYLINE * n, -H * (1 - SKYLINE) * n, n, c.far); c.userData.P = c.projectionMatrix.clone(); } level(LV); post.size(VW * DPR * scale, VH * DPR * scale); }
+const HFOV = num('fov', 84), SKYLINE = num('sky', .405); /* 내보내는 그림은 점 밀도 2배까지만. 장면을 그보다 성기게 그리므로 더 촘촘해도 달라지지 않는다 */ const OUT = num('out', 2); let VW = 874, VH = 402, LV = num('tilt', 0), scale = num('scale', STILL ? 1 : clamp(+(KEEP('unjeonFit-' + which) ?? .6) || .6, .42, .74)), DPR = 1;
+function fit(lock) { [VW, VH] = layout(stage, lock === true); DPR = Math.min(devicePixelRatio, num('dpr', 3)); renderer.setPixelRatio(Math.min(DPR, OUT)); renderer.setSize(VW, VH, false); const tx = Math.tan(HFOV * Math.PI / 360), H = 2 * tx * VH / VW; for (const c of [cam, inner]) { const n = c.near; c.projectionMatrix.makePerspective(-tx * n, tx * n, H * SKYLINE * n, -H * (1 - SKYLINE) * n, n, c.far); c.userData.P = c.projectionMatrix.clone(); } level(LV); post.size(VW * DPR * scale, VH * DPR * scale); }
 /* 휴대폰을 돌린 만큼 그림을 화면 한가운데를 축으로 반대로 돌린다. 보닛과 지평선이 늘 수평으로 보인다. a = 오른쪽으로 돌린 각(도) */
 function level(a) { LV = a; const c = Math.cos(a * D2R), s = Math.sin(a * D2R), k = VW / VH; for (const o of [cam, inner]) { o.projectionMatrix.set(c, -s / k, 0, 0, s * k, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1).multiply(o.userData.P); o.projectionMatrixInverse.copy(o.projectionMatrix).invert(); } }
 /* ---- 차와 눈의 자리 ---- */
@@ -84,16 +84,29 @@ function mirror(i) {
   renderer.setRenderTarget(m.rt); renderer.clear(); c.matrix.multiplyMatrices(car3.matrixWorld, m.base); c.matrixWorldNeedsUpdate = true; c.layers.set(0); go(i ? 1.2 : 2.9, 4000); renderer.render(world, c);
   renderer.clearDepth(); c.matrix.copy(m.base); c.matrixWorldNeedsUpdate = true; c.layers.set(i ? 3 : 2); go(m.near, 8); renderer.render(cab.scene, c);
 }
-/* 그림자, 가운데 거울, 옆 거울은 한 장에 하나씩 돌아가며 새로 그린다(저마다 초당 20번). 한 장에 몰리지 않아 장마다 걸리는 시간이 고르다.
-   차 안 그림자는 아무것도 보지 않는 눈(blind)으로 따로 먼저 그린다. 큰 화면을 그리는 도중에 끼어들면 휴대폰은 그리던 화면을 통째로 메모리에 내렸다가 다시 올린다 */
-const blind = new T.PerspectiveCamera(1, 1, .01, .02), spot = new T.WebGLRenderTarget(4, 4); blind.position.set(0, 1e5, 0); blind.updateMatrixWorld();
+/* 한 장을 그리는 차례 : 차 안의 막힌 것 → 바깥 → 하늘 → 차 안의 비치는 것. 차 안이 화면의 절반을 가리므로 먼저 그려 두면 그 뒤의 바깥은 칠하지 않는다.
+   차 안은 깊이의 앞쪽 10분의 1만 쓴다(바깥은 .5m 앞에서 시작하므로 겹치지 않는다). 그래서 깊이를 지우고 다시 시작하지 않아도 된다.
+   그림자, 가운데 거울, 옆 거울은 한 장에 하나씩 돌아가며 새로 그린다. 계기판이나 지도를 새로 적는 장에서는 이것들을 한 번 미룬다.
+   그림자는 아무것도 보지 않는 눈(blind)으로 따로 먼저 그린다. 큰 화면을 그리는 도중에 끼어들면 휴대폰은 그리던 화면을 통째로 메모리에 내렸다가 다시 올린다 */
+const gl = renderer.getContext(), blind = new T.PerspectiveCamera(1, 1, .01, .02), nook = new T.WebGLRenderTarget(4, 4), LATE = 6; blind.position.set(0, 1e5, 0); blind.updateMatrixWorld(); let turn = 0, busy = false;
+cab.scene.traverse(o => { if (o.isMesh && o.layers.test(inner.layers) && [o.material].flat().some(m => m.transparent)) { o.layers.disable(0); o.layers.enable(LATE); } });
+world.traverse(o => { if (!o.isMesh || o.frustumCulled) return; const at = o.isInstancedMesh ? [o, 'count'] : o.geometry.isInstancedBufferGeometry ? [o.geometry, 'instanceCount'] : null; if (!at) return; let n = 0; o.onBeforeRender = (r, s, c) => { n = at[0][at[1]]; if (c === blind) at[0][at[1]] = 0; }; o.onAfterRender = () => { at[0][at[1]] = n; }; });
+/* 움직이지 않는 것의 자리는 한 번만 셈한다 */
+W.group.updateMatrixWorld(true); W.group.traverse(o => { o.matrixAutoUpdate = false; }); world.matrixWorldAutoUpdate = cab.scene.matrixWorldAutoUpdate = false;
 function draw(both, o = {}) {
-  const turn = frameNo % 3, sh = o.shadow !== false && (both || !turn), map = renderer.shadowMap; renderer.info.reset(); map.needsUpdate = false;
-  if (sh) { map.needsUpdate = true; blind.layers.mask = inner.layers.mask; renderer.setRenderTarget(spot); renderer.render(cab.scene, blind); map.needsUpdate = true; } if (o.mirror !== false) for (const i of [0, 1]) if (both || turn === i + 1) mirror(i);
-  renderer.setRenderTarget(post.rt); if (o.world === false) renderer.clear(); else { renderer.autoClear = true; renderer.render(world, cam); renderer.autoClear = false; } renderer.clearDepth(); if (o.cab !== false) renderer.render(cab.scene, inner); if (o.post === false) { frameNo++; return; } if (RACE && !Q.has('noblur')) post.move(cam, MOVE.value, car.r / 60, cab.eye); post.end(frameNo++, scale);
+  const map = renderer.shadowMap, skip = busy && !both; busy = false; renderer.info.reset(); world.updateMatrixWorld(); cab.scene.updateMatrixWorld();
+  if (o.shadow !== false && (both || (!turn && !skip))) { renderer.setRenderTarget(nook); blind.layers.mask = 1 | 1 << LATE; map.needsUpdate = true; renderer.render(cab.scene, blind); blind.layers.mask = 1; map.needsUpdate = true; renderer.render(world, blind); }
+  if (o.mirror !== false) for (const i of [0, 1]) if (both || (turn === i + 1 && !skip)) mirror(i); if (!skip) turn = (turn + 1) % 3;
+  renderer.setRenderTarget(post.rt); renderer.clear(); if (o.cab !== false) { gl.depthRange(0, .1); renderer.render(cab.scene, inner); gl.depthRange(0, 1); } if (o.world !== false) renderer.render(world, cam);
+  if (o.cab !== false) { gl.depthRange(0, .1); inner.layers.set(LATE); renderer.render(cab.scene, inner); inner.layers.set(0); gl.depthRange(0, 1); } if (o.post === false) { frameNo++; return; } if (RACE && !Q.has('noblur')) post.move(cam, MOVE.value, car.r / 60, cab.eye); post.end(frameNo++, scale);
+}
+/* 처음 선명도 : 이 기기에서 두 크기로 그려 보고, 한 장이 7ms 안에 드는 크기를 고른다. 몰아서 그리면 기기가 가장 빠르게 돌아 실제로 달릴 때의 절반쯤만 걸리므로 넉넉히 남긴다 */
+function tune() {
+  const px = new Uint8Array(4), end = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }, size = k => post.size(VW * DPR * k, VH * DPR * k), time = k => { size(k); let m = 1e9; draw(false); draw(false); draw(false); end(); for (let n = 0; n < 3; n++) { const t = performance.now(); for (let i = 0; i < 6; i++) draw(false); end(); m = Math.min(m, (performance.now() - t) / 6); } return m; };
+  const A = time(.6), B = time(.3), b = Math.max(.5, (A - B) / .27), a = A - b * .36, s = Math.sqrt(Math.max(0, 7 - a) / b), old = +KEEP('unjeonFit-' + which) || 1; scale = pace.scale = clamp(Math.min(s, old), pace.lo, pace.hi); tune.say = [A, B]; size(scale); draw(true);
 }
 /* ---- 달리기 ---- */
-const snd = new Sound(RACE); let mode = 'title', last = 0, acc = 0, tG = 0, tN = 0, held = true, ms = 16.7; const ctl = { wheel: 0, gas: 0, brake: 0 }, pace = new Pace(scale, .5, HILL ? .9 : 1), seen = { n: 0, late: 0, t: 0, k: 0, m: 0, log: [] };
+const snd = new Sound(RACE); let mode = 'title', last = 0, acc = 0, tG = 0, tN = 0, held = true, ms = 16.7; const ctl = { wheel: 0, gas: 0, brake: 0 }, pace = new Pace(scale, .42, devicePixelRatio > 2 ? .74 : 1), seen = { n: 0, late: 0, t: 0, k: 0, m: 0, log: [] };
 function sim(dt) {
   if (AUTO) Object.assign(ctl, driver.ctl(dt)); else { readInput(dt); ctl.wheel = wheelOf(input.tilt, car.kmh, [.78, 1, 1.28][input.sens], car.C); ctl.gas = input.gas; ctl.brake = input.brake; if (held) { if (input.used) held = false; else ctl.brake = .5; } }
   move(dt, ctl); if (car.kmh > 1) tDrive += dt;
@@ -102,12 +115,15 @@ function move(dt, c) {
   const px = car.x, pz = car.z, s0 = car.s, on = laps.run; car.step(dt, c); if (traffic?.step(dt, car)) laps.slip(); laps.step(dt, s0, car.s, car.off, Math.hypot(car.x - px, car.z - pz)); if (!on && laps.run) { grade?.begin(); say({ row: '기록', val: '시작' }, 2.2); } { const w = grade?.step(dt, car); if (w) say({ row: w, val: '감점' }, 2.4); } if (note && (noteT -= dt) <= 0) { note = null; tN = 0; }
   if (!RACE && Math.abs(car.off) > 6) for (const e of [1.35, -1.35]) { const X = car.x + Math.sin(car.psi) * e, Z = car.z - Math.cos(car.psi) * e; if (Math.sign(car.u) === Math.sign(e) && W.trunk(X, Z, .95)) { car.hit = Math.min(1, Math.abs(car.u) / 12); car.x = px; car.z = pz; car.u *= -.08; car.v = 0; car.r = 0; } }
 }
-function ui() { $('gas').style.setProperty('--p', ctl.gas.toFixed(3)); $('brake').style.setProperty('--p', held ? 0 : ctl.brake.toFixed(3)); const stop = car.kmh < .6 && !held; $('dir').hidden = !stop; $('dir').textContent = car.dir === 'D' ? '후진 R' : '전진 D'; $('back').hidden = !(RACE ? Math.abs(car.off) > 7.6 && car.kmh < 30 && !W.C.lane(car.s, car.off) : Math.abs(car.off) > 7 || ((car.hit > 0 || traffic.crash) && car.kmh < 3)); }
-function adapt(d) { if (d < 90) { const l = d > 24; seen.n++; seen.late += l; seen.m++; seen.k += l; if ((seen.t += d) > 1000) { seen.log.push(seen.k / seen.m); seen.t = seen.k = seen.m = 0; } } if (Q.has('scale') || STILL) return; if (pace.step(d)) { scale = pace.scale; KEEP('unjeonSharp-' + which, scale.toFixed(2)); post.size(VW * DPR * scale, VH * DPR * scale); } ms = pace.ms; }
+/* 화면 글씨와 페달은 달라졌을 때만 고친다 */
+const said = {}, tell = (k, v, f) => { if (said[k] !== v) { said[k] = v; f(v); } };
+function ui() { const stop = car.kmh < .6 && !held; tell('gas', (Math.round(ctl.gas * 50) / 50).toFixed(2), v => $('gas').style.setProperty('--p', v)); tell('brake', (held ? 0 : Math.round(ctl.brake * 50) / 50).toFixed(2), v => $('brake').style.setProperty('--p', v)); tell('stop', !stop, v => { $('dir').hidden = v; }); tell('dir', car.dir, v => { $('dir').textContent = v === 'D' ? '후진 R' : '전진 D'; });
+  tell('back', !(RACE ? Math.abs(car.off) > 7.6 && car.kmh < 30 && !W.C.lane(car.s, car.off) : Math.abs(car.off) > 7 || ((car.hit > 0 || traffic.crash) && car.kmh < 3)), v => { $('back').hidden = v; }); }
+function adapt(d) { if (d < 90) { const l = d > 24; seen.n++; seen.late += l; seen.m++; seen.k += l; if ((seen.t += d) > 1000) { seen.log.push(seen.k / seen.m); seen.t = seen.k = seen.m = 0; } } if (Q.has('scale') || STILL) return; if (pace.step(d)) { scale = pace.scale; KEEP('unjeonFit-' + which, scale.toFixed(2)); post.size(VW * DPR * scale, VH * DPR * scale); } ms = pace.ms; }
 const PROF = Q.has('prof') ? (window.PROF = {}) : null, tm = (n, f) => { if (!PROF) return f(); const a = performance.now(); f(); (PROF[n] ??= []).push(performance.now() - a); };
 function loop(t) {
   requestAnimationFrame(loop); const d = Math.min(100, t - last); last = t; const dt = d / 1000; if (mode === 'probe') return; if (mode === 'pause') { readView(dt); if (Math.abs(input.view - LV) > .02) { level(input.view); draw(false); } return; } if (mode === 'drive') { sim(Math.min(dt, .05)); ui(); adapt(d); } else if (mode === 'ready') { readInput(dt); car.sw += (clamp(wheelOf(input.tilt, 40, 1, car.C), -200, 200) - car.sw) * Math.min(1, dt * 12); }
-  snd.update(car, ctl, dt, mode === 'drive', traffic?.near(car), traffic?.horn); level(mode === 'drive' ? input.view : 0); tm('pose', () => pose(dt)); if (t - tN > (RACE ? 190 : 330)) { tN = t; tG = t - 30; tm('nav', nav); } else if (t - tG > 82) { tG = t; tm('gauge', gauges); } tm('draw', () => draw(false)); if (Q.has('fps')) $('fps').textContent = `${(1000 / ms).toFixed(0)}장 ${Math.round(scale * 100)}% ${renderer.info.render.calls}번 ${(renderer.info.render.triangles / 1000) | 0}k`;
+  snd.update(car, ctl, dt, mode === 'drive', traffic?.near(car), traffic?.horn); level(mode === 'drive' ? input.view : 0); tm('pose', () => pose(dt)); if (t - tN > (RACE ? 190 : 330)) { tN = t; tG = t - 30; busy = true; tm('nav', nav); } else if (t - tG > 82) { tG = t; busy = true; tm('gauge', gauges); } tm('draw', () => draw(false)); if (Q.has('fps')) $('fps').textContent = `${(1000 / ms).toFixed(0)}장 ${Math.round(scale * 100)}% ${renderer.info.render.calls}번 ${(renderer.info.render.triangles / 1000) | 0}k`;
 }
 /* ---- 시작과 쉼 ---- */
 const show = m => { mode = m; input.hold = m === 'drive' || m === 'pause'; document.body.dataset.mode = m; }; let wake = null;
@@ -123,14 +139,16 @@ function books() {
 }
 function report(r, g, n) { $('report').innerHTML = `<h3>지난 바퀴${n ? ' · ' + n + '위' : r.ok ? ' · 5위 밖' : ' · 기록 제외'}</h3><strong>${mmss(r.t)}${g ? `<small>운전 ${g.score}점</small>` : ''}</strong>` + (g ? g.items.map(i => `<div>${i.name}<i>${i.how}</i><i class="${i.bad ? 'down' : ''}">${i.pts}/20</i></div>`).join('') + (g.hit ? `<div>부딪힘<i>${g.hit}번</i><i class="down">−${g.hit * 15}</i></div>` : '') : r.c.map((v, i) => `<div>${i + 1}구간<i>${v.toFixed(2)}</i><i class="${r.d ? (r.d[i] < 0 ? 'up' : 'down') : ''}">${r.d ? signed(r.d[i]) : ''}</i></div>`).join('') + (r.slips ? `<div>트랙 이탈<i>${r.slips}번</i></div>` : '')); }
 for (const b of document.querySelectorAll('[data-book]')) b.onclick = () => { books(); document.body.dataset.rank = '1'; }; $('shut').onclick = () => { delete document.body.dataset.rank; }; const mate = () => document.querySelectorAll('[data-rival]').forEach(b => b.classList.toggle('on', (b.dataset.rival === '1') === rivalOn)); for (const b of document.querySelectorAll('[data-rival]')) b.onclick = () => { rivalOn = b.dataset.rival === '1'; KEEP('unjeonRival', b.dataset.rival); mate(); if (!rivalOn) rival.hide(); draw(false); }; mate();
-/* 화면 점검 : 세 자리에서 재고, 가장 무거운 자리에서 하나씩 빼 본다. 끝나면 처음 자리로 */
+/* 화면 점검 : 저절로 달리며 일을 하나씩 쉬게 해 보고, 세 자리에서 몰아서 그려 본다. 끝나면 처음 자리로 */
 $('check').onclick = async () => {
-  show('probe'); const out = $('sheet'), b = $('shutcheck'), f = v => v.toFixed(1), spots = RACE ? [0, 450, 1200] : HILL ? [300, 900, 1300] : [300, 1300, 2400]; b.hidden = true; level(0); await new Promise(r => setTimeout(r, 300));
+  const S = seen.log, c = g => S.filter(g).length, rode = S.length ? `달린 ${S.length}초 : 매끈 ${c(v => v < .05)} · 가끔 늦음 ${c(v => v >= .05 && v < .4)} · 자주 늦음 ${c(v => v >= .4 && v < .9)} · 반으로 묶임 ${c(v => v >= .9)}` : '아직 달리지 않았습니다';
+  show('probe'); const out = $('sheet'), b = $('shutcheck'), f = v => v.toFixed(1), say = t => { out.textContent = t; }, size = k => post.size(VW * DPR * k, VH * DPR * k), veil = v => { for (const i of ['gas', 'brake']) $(i).style.display = v ? 'none' : ''; }; b.hidden = true; $('probe').classList.add('live'); fresh(); held = false; car.u = 12; level(0); snd.resume();
+  const go = (dt, t, o) => { move(Math.min(dt, .05), Object.assign(ctl, driver.ctl(dt))); if (!o.text) ui(); if (!o.sound) snd.update(car, ctl, dt, true, traffic?.near(car), traffic?.horn); pose(dt); if (!o.dial) { if (t - tN > (RACE ? 190 : 330)) { tN = t; tG = t - 30; busy = true; nav(); } else if (t - tG > 82) { tG = t; busy = true; gauges(); } } draw(false, o); };
   try {
-    const r = await probe({ renderer, world, draw, spots, scale, gauges, nav, place: s => { put(s); pose(0); draw(true); }, size: k => post.size(VW * DPR * k, VH * DPR * k), say: t => { out.textContent = t; } }), S = seen.log, c = g => S.filter(g).length;
-    out.innerHTML = [`${W.name} · 18판 · 화면 주기 ${f(r.beat)}ms · 선명도 ${Math.round(scale * 100)}%`, S.length ? `달린 ${S.length}초 : 매끈 ${c(v => v < .05)} · 가끔 늦음 ${c(v => v >= .05 && v < .4)} · 자주 늦음 ${c(v => v >= .4 && v < .9)} · 반으로 묶임 ${c(v => v >= .9)}` : '아직 달리지 않았습니다',
-      '한 장 : ' + r.at.map(([s, a, j]) => `${s}m ${f(a)}ms(보내기 ${f(j)})`).join(' · '), `${r.hard}m에서 ${f(r.base)}ms, 끝날 때 ${f(r.again)}ms. 하나씩 빼면 줄어드는 시간(ms)`].map(t => `<p>${t}</p>`).join('') + '<ul>' + r.cut.map(([n, v]) => `<li>${n}<b>${f(v)}</b></li>`).join('') + '</ul>';
-  } catch (e) { out.textContent = '점검하지 못했습니다: ' + e.message; } b.hidden = false;
+    const no = { mirror: false, shadow: false }, run = await ride({ go, say, steps: [['그대로', {}], ['소리 쉼', { sound: 1 }], ['계기판 쉼', { dial: 1 }], ['글씨·페달 숨김', { text: 1 }, () => veil(1), () => veil(0)], ['거울·그림자 쉼', no], ['선명도 42%', {}, () => size(.42), () => size(scale)], ['선명도 30%', {}, () => size(.3), () => size(scale)], ['차 안만', { ...no, world: false }], ['빈 화면', { ...no, world: false, cab: false }], ['그대로 다시', {}]] });
+    snd.pause(); $('probe').classList.remove('live'); const r = await probe({ renderer, draw, spots: RACE ? [0, 450, 1200] : HILL ? [300, 900, 1300] : [300, 1300, 2400], scale, size, say, place: s => { put(s); pose(0); draw(true); } });
+    out.innerHTML = `<p>${W.name} · 19판 · 선명도 ${Math.round(scale * 100)}% · 첫 재기 ${tune.say?.map(f).join(' / ') ?? '-'}ms</p><p>${rode}</p><p>달리며 쉬게 해 보기(초당 장 수 · 보내는 ms)</p><ul>` + run.map(([n, v, j]) => `<li>${n}<b>${v.toFixed(0)} · ${f(j)}</b></li>`).join('') + `</ul><p>몰아서 그리기 : ${r.at.map(([s, a, j]) => `${s}m ${f(a)}(${f(j)})`).join(' · ')}. 빼면 ${r.cut.map(([n, v]) => `${n} ${f(v)}`).join(' · ')}</p>`;
+  } catch (e) { out.textContent = '점검하지 못했습니다: ' + e.message; } $('probe').classList.remove('live'); b.hidden = false;
 }; $('shutcheck').onclick = () => { fresh(); pose(0); gauges(); nav(); draw(true); show('ready'); snd.resume(); };
 $('home').onclick = () => { fresh(); show('ready'); snd.resume(); }; /* 나가기 : 첫 화면으로 돌아가 길을 다시 고른다 */ $('leave').onclick = () => { fresh(); books(); show('title'); fit(); }; press('back', () => { const s = car.s; car.reset(s, RACE ? 0 : 1.75); traffic?.sweep(s); held = true; input.used = false; });
 press('dir', () => { if (car.kmh > 2) return; car.dir = car.dir === 'D' ? 'R' : 'D'; gauges(); }); for (const b of document.querySelectorAll('[data-sens]')) b.onclick = () => { input.sens = +b.dataset.sens; try { localStorage.unjeonFeel = input.sens; } catch { } sens(); }; const sens = () => document.querySelectorAll('[data-sens]').forEach(b => b.classList.toggle('on', +b.dataset.sens === input.sens)); try { input.sens = +(localStorage.unjeonFeel ?? 1); localStorage.removeItem('unjeonSens'); /* 예전의 「민감하게」가 지금의 「보통」이다 */ } catch { } sens(); $('mute').onclick = () => { snd.mute(!snd.off); $('mute').textContent = snd.off ? '소리 켜기' : '소리 끄기'; };
@@ -142,7 +160,7 @@ fit(); pose(0); gauges(); nav(); tick(); await wait();
 if (!STILL) { const both = [world, cab.scene].map((s, i) => renderer.compileAsync?.(s, i ? inner : cam).catch(() => { })); await Promise.all(both);
   /* 달리다 처음 나타나는 것들(타이어 벽, 나무 그림자, 관중석)을 미리 한 번 그려 둔다. 안 그러면 그때 화면이 잠깐 걸린다 */
   if (RACE) { for (const s of [70, 330, 780, 1290, 2300, 2700]) { car.reset(s, 0); pose(0); draw(true); } car.reset(...START); pose(0); }
-  else { /* 국도도 마찬가지. 풀과 나무를 처음 그리는 자리에서 50ms씩 걸렸다 */ for (let s = 60; s < W.C.L; s += 130) { car.reset(s, 1.75); pose(0); draw(true); } car.reset(...START); traffic.cars.forEach((c, i) => traffic.put(c, START[0] + 14 + i * 9)); pose(0); draw(true); traffic.clear(); } rival.show(W.C, { s: START[0] + 16 }, 20, START[1]); draw(true); pose(0); } draw(true); renderer.getContext().finish(); lap('first'); if (STILL) { draw(true); draw(true); }
+  else { /* 국도도 마찬가지. 풀과 나무를 처음 그리는 자리에서 50ms씩 걸렸다 */ for (let s = 60; s < W.C.L; s += 130) { car.reset(s, 1.75); pose(0); draw(true); } car.reset(...START); traffic.cars.forEach((c, i) => traffic.put(c, START[0] + 14 + i * 9)); pose(0); draw(true); traffic.clear(); } rival.show(W.C, { s: START[0] + 16 }, 20, START[1]); draw(true); pose(0); } draw(true); gl.finish(); lap('first'); if (!STILL && !Q.has('scale')) tune(); if (STILL) { draw(true); draw(true); }
 window.STAT = { times, build: Math.round(performance.now() - clock), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, prog: renderer.info.programs.length, tex: renderer.info.memory.textures, trees: W.trees, ms: () => ms, scale: () => scale }; document.title = STILL || AUTO ? JSON.stringify({ ...STAT }) : '운전석';
 if (STILL) { show('still'); window.DRAW1 = () => draw(false); window.SHOOT = (s, o, k, w, a = num('tilt', 0)) => { put(s, o ?? undefined, k ?? undefined, w ?? (a ? wheelOf(a, k ?? 58) : undefined)); level(a); pose(0); gauges(); nav(); draw(true); draw(true); return renderer.info.render.calls + '번 ' + (renderer.info.render.triangles / 1000 | 0) + 'k'; }; } else { show('title'); if (AUTO) { const f = num('warp', 0); if (Q.has('s')) car.reset(st.s, RACE ? W.C.val(W.C.ideal, st.s) : 1.75); for (let i = 0; i < f * 60; i++) sim(1 / 60); held = false; show('drive'); } last = performance.now(); requestAnimationFrame(loop); }
 document.body.classList.add('ready');

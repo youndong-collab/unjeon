@@ -19,8 +19,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0c0e;color:#fff;fon
 [hidden]{display:none!important}
 /* 페달 : 누른 채 위로 밀수록 깊이 밟힌다. 아래에서부터 차오르는 만큼이 밟은 깊이 */
 .pedal{--p:0;position:absolute;bottom:22px;border-radius:13px;background:#0c0e1180;border:1.5px solid #ffffff3d;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .4s}
-[data-mode=drive] .pedal,[data-mode=still] .pedal{opacity:1}
-.pedal::before{content:"";position:absolute;inset:auto 0 0 0;height:100%;transform-origin:50% 100%;transform:scaleY(var(--p));background:#ffffff4d}
+[data-mode=drive] .pedal,[data-mode=still] .pedal,[data-mode=probe] .pedal{opacity:1}
+.pedal::before{content:"";will-change:transform;position:absolute;inset:auto 0 0 0;height:100%;transform-origin:50% 100%;transform:scaleY(var(--p));background:#ffffff4d}
 .pedal::after{content:"";position:absolute;inset:12px 13px 32px;background:repeating-linear-gradient(0deg,#ffffff2e 0 3px,#0000 3px 13px);border-radius:3px}
 .pedal b{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:13px;font-weight:600;text-shadow:0 1px 3px #000}
 #brake{left:var(--l);width:92px;height:102px}
@@ -44,7 +44,7 @@ p{margin:0;font-size:15px;line-height:1.55;color:#d5d8dc;word-break:keep-all}
 .pick small{font-weight:400;font-size:12.5px;color:#b9bec5}.pick.on,button.on{background:#ffffff38;border-color:#ffffffb0}
 #load{background:#0b0c0e}#load i{display:block;width:240px;height:3px;background:#ffffff26;border-radius:2px;overflow:hidden}#bar{display:block;height:100%;width:0;background:#f2f0ea;transition:width .2s}
 #why{color:#ffcf8a}#why:empty{display:none}
-#probe{background:#0b0c0e;gap:8px;justify-content:flex-start}#probe>*{max-width:none}#sheet,#sheet p{font-size:14.5px;line-height:1.6;color:#d5d8dc;font-variant-numeric:tabular-nums}#sheet ul{margin:8px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:0 22px}#sheet li{display:flex;justify-content:space-between;line-height:30px;border-top:1px solid #ffffff1f;font-size:14.5px}#rank{background:#0b0c0e;gap:8px}[data-rank] #rank{display:flex}#rank>*{max-width:none}.head{display:flex;justify-content:space-between;align-items:center}
+#probe{background:#0b0c0e;gap:8px;justify-content:flex-start}#probe>*{max-width:none}#probe.live{background:none}#probe.live #sheet{align-self:flex-start;background:#0b0c0ecc;padding:4px 12px;border-radius:9px}#sheet,#sheet p{font-size:14.5px;line-height:1.6;color:#d5d8dc;font-variant-numeric:tabular-nums}#sheet ul{margin:8px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:0 26px}#sheet li{display:flex;justify-content:space-between;line-height:28px;border-top:1px solid #ffffff1f;font-size:14px}#rank{background:#0b0c0e;gap:8px}[data-rank] #rank{display:flex}#rank>*{max-width:none}.head{display:flex;justify-content:space-between;align-items:center}
 .books{display:grid;grid-template-columns:1fr 1fr 1fr;gap:22px}.books h3{margin:0 0 5px;font-size:16px;display:flex;justify-content:space-between;align-items:baseline}.books small{font-weight:400;font-size:12.5px;color:#aab0b9}
 .books ol{margin:0;padding:0;list-style:none}.books li{display:grid;grid-template-columns:12px auto 1fr;gap:9px;align-items:center;height:42px;padding:0 5px;border-top:1px solid #ffffff1f;font-size:14px;color:#aab0b9;font-variant-numeric:tabular-nums}.books li b{font-size:18px;font-weight:600;color:#fff}.books li span{text-align:right;white-space:nowrap;font-size:13px;line-height:16px}.books li span small{display:block;font-size:12px}.books li em{font-style:normal;color:#f0a548;margin-right:7px}#rival-note{font-size:13px;color:#aab0b9}.books li.new{background:#ffffff1f}.books li.no b{color:#ffffff50}
 #report{position:absolute;right:calc(var(--r) + 8px);top:50%;transform:translateY(-50%);width:232px;padding:13px 16px;border-radius:13px;background:#0b0c0ef2;font-size:13.5px;color:#c9ced5;font-variant-numeric:tabular-nums}#report:empty{display:none}#foot{position:absolute;right:calc(var(--r) + 8px);bottom:12px;display:flex;gap:10px;align-items:center;max-width:none}#flow{font-size:12px;color:#aab0b9}#check{height:34px;padding:0 12px;font-size:13px}#report h3{margin:0;font-size:13.5px;font-weight:600;color:#aab0b9}#report strong{display:block;margin:1px 0 7px;font-size:25px;font-weight:600;color:#fff}#report strong small{font-size:14px;font-weight:600;margin-left:8px;color:#c9ced5}
@@ -71,7 +71,7 @@ p{margin:0;font-size:15px;line-height:1.55;color:#d5d8dc;word-break:keep-all}
 <div id="fps"></div>
 </div>
 <script>for (const k of ['error', 'unhandledrejection']) addEventListener(k, e => { const m = e.message || e.reason?.message || e.reason; if (m && document.body.dataset.mode === 'load') document.getElementById('bad').textContent = '불러오지 못했습니다: ' + m; });</script>
-<script type="module" src="js-e0a205ff60/main.js"></script>
+<script type="module" src="js-bcf3002382/main.js"></script>
 <script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})</script>
 </body>
 </html>
