@@ -39,7 +39,7 @@ export function bindPedals(el) {
 }
 export function releaseAll() { PED.gas = PED.brake = drag = null; keys.clear(); input.gas = input.brake = 0; }
 const KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', Space: 'b' };
-addEventListener('keydown', e => { const k = KEY[e.code]; if (!k) return; keys.add(k); input.used = true; e.preventDefault(); }); addEventListener('keyup', e => keys.delete(KEY[e.code])); addEventListener('blur', releaseAll);
+addEventListener('keydown', e => { const k = KEY[e.code]; if (!k || e.target?.tagName === 'TEXTAREA') return; keys.add(k); input.used = true; e.preventDefault(); }); addEventListener('keyup', e => keys.delete(KEY[e.code])); addEventListener('blur', releaseAll);
 
 /* 그림이 돌아갈 각. 손 떨림과 3도 안팎의 작은 보정은 흘려보내고(easy), 나머지는 묵직한 용수철처럼 따른다.
    천천히 움직일 때는 느슨하게(5), 크게 꺾거나 많이 벌어지면 단단하게(14.5) 당기고, 꺾는 빠르기(V.b)를 얹어 뒤처지지 않게 한다 */

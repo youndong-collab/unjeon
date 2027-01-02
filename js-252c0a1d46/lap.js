@@ -5,7 +5,9 @@ export const SHORT = .975;
 export class Lap {
   /* saved = { t: 가장 빠른 랩, p: 10m마다의 시각, o: 10m마다의 옆 자리(옛 기록에는 없다) }
      at = 선의 자리, out = 이 자리면 '이탈'로 센다(기록은 남긴다), cuts = 구간이 나뉘는 곳(선에서부터 m), onCut(몇째, 걸린 시간, 차이), onLap(한 바퀴) */
-  constructor(L, saved, keep = () => { }, { at = 0, out = off => Math.abs(off) > 6.7, cuts = [L / 3, L * 2 / 3], onCut = () => { }, onLap = () => { }, onSlip = () => { } } = {}) { const nums = a => Array.isArray(a) && a.every(Number.isFinite); Object.assign(this, { L, at, out, cuts, onCut, onLap, onSlip, keep }); this.best = saved?.t > 20 && nums(saved.p) ? { ...saved, o: nums(saved.o) && saved.o.length === saved.p.length ? saved.o : null } : null; this.n = 0; this.last = this.lastDiff = null; this.trace(); this.stop(); }
+  constructor(L, saved, keep = () => { }, { at = 0, out = off => Math.abs(off) > 6.7, cuts = [L / 3, L * 2 / 3], onCut = () => { }, onLap = () => { }, onSlip = () => { } } = {}) { Object.assign(this, { L, at, out, cuts, onCut, onLap, onSlip, keep }); this.use(saved); this.n = 0; this.last = this.lastDiff = null; this.stop(); }
+  /* 저장된 가장 빠른 바퀴를 쓴다 */
+  use(saved) { const nums = a => Array.isArray(a) && a.every(Number.isFinite); this.best = saved?.t > 20 && nums(saved.p) ? { ...saved, o: nums(saved.o) && saved.o.length === saved.p.length ? saved.o : null } : null; this.trace(); }
   stop() { this.run = false; this.t = 0; this.far = 0; this.p = []; this.o = []; this.c = []; this.slips = this.way = this.away = 0; }
   begin(s, after, off) { this.run = true; this.t = after; this.far = s; this.p = [0]; this.o = [off]; this.c = []; this.slips = this.way = this.away = 0; }
   get clean() { return !this.slips; }
