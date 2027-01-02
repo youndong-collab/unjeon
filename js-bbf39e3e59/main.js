@@ -102,12 +102,12 @@ function draw(both, o = {}) {
   if (o.cab !== false) { gl.depthRange(0, .1); inner.layers.set(LATE); renderer.render(cab.scene, inner); inner.layers.set(0); gl.depthRange(0, 1); } if (o.post === false) { frameNo++; return; } if (RACE && !Q.has('noblur')) post.move(cam, MOVE.value, car.r / 60, cab.eye); post.end(frameNo++, scale);
 }
 /* 처음 선명도 : 이 기기에서 두 크기로 그려 보고, 한 장이 7ms 안에 드는 크기를 고른다. 몰아서 그리면 기기가 가장 빠르게 돈다. 아이폰에서는 몇 초 달리면 같은 일이 2.5배쯤 걸렸으므로 그만큼 남긴다.
-   30장으로 고르게 갈 때의 선명도(rest)와 끝(top)도 같은 식으로 정한다. 지난번에 이 길에서 60장을 버티지 못했으면 사흘 동안은 처음부터 고르게 간다 */
+   30장으로 고르게 갈 때의 선명도(rest)와 끝(top)도 같은 식으로 정한다. 한 번이라도 60장을 버티지 못한 기기는 어느 길에서나 처음부터 계속 고르게 간다(사용자가 「30장에 또렷한 화면으로 유지해줘」). 7ms 안에 가장 또렷하게 그려 내는 빠른 기기만 60장을 다시 노린다 */
 const HALF = 'unjeonHalf-' + which; let since = 0;
 function tune() {
   const px = new Uint8Array(4), end = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }, size = k => post.size(VW * DPR * k, VH * DPR * k), time = k => { size(k); let m = 1e9; draw(false); draw(false); draw(false); end(); for (let n = 0; n < 3; n++) { const t = performance.now(); for (let i = 0; i < 6; i++) draw(false); end(); m = Math.min(m, (performance.now() - t) / 6); } return m; };
   const A = time(.6), B = time(.3), b = Math.max(.5, (A - B) / .27), a = A - b * .36, s = g => Math.sqrt(Math.max(0, g - a) / b), old = +KEEP('unjeonFit-' + which) || 1; scale = pace.scale = clamp(Math.min(s(7), old), pace.lo, pace.hi); pace.rest = clamp(s(10.5), Math.max(.5, scale), pace.hi); pace.top = clamp(s(12.5), Math.max(.58, pace.rest), pace.hi); tune.say = [A, B];
-  const [at, was] = (KEEP(HALF) ?? '').split(':').map(Number); if (at && Date.now() - at < 2592e5 && s(7) < pace.hi) { since = at; pace.even(Math.min(was || 1, pace.top)); scale = pace.scale; even = true; } size(scale); draw(true);
+  const [at, was] = (KEEP(HALF) ?? '').split(':').map(Number); if (Object.keys(ROADS).some(k => KEEP('unjeonHalf-' + k)) && s(7) < pace.hi) { since = at || Date.now(); pace.even(Math.min(was || pace.rest, pace.top)); scale = pace.scale; even = true; } size(scale); draw(true);
 }
 /* ---- 달리기 ---- */
 const snd = new Sound(RACE); let mode = 'title', last = 0, acc = 0, tG = 0, tN = 0, held = true, ms = 16.7; const ctl = { wheel: 0, gas: 0, brake: 0 }, pace = new Pace(scale, .42, devicePixelRatio > 2 ? .74 : 1), seen = { n: 0, late: 0, t: 0, k: 0, m: 0, log: [] };
@@ -152,7 +152,7 @@ $('check').onclick = async () => {
     /* 몇 초 달리면 기기가 느려지므로 먼저 12초를 달려 그 모습을 재고, 그다음에 하나씩 쉬게 한다 */
     const no = { mirror: false, shadow: false }, run = await ride({ go, say, steps: [['처음 4초', {}, , , 4], ['8초까지', {}, , , 4], ['12초까지', {}, , , 4], ['거울·그림자 쉼', no], ['그대로', {}], ['선명도 30%', {}, () => size(.3), () => size(scale)], ['그대로', {}], ['소리·글씨 쉼', { sound: 1, dial: 1, text: 1 }, () => veil(1), () => veil(0)], ['차 안만', { ...no, world: false }]] });
     snd.pause(); $('probe').classList.remove('live'); const r = await probe({ renderer, draw, spots: RACE ? [0, 450, 1200] : HILL ? [300, 900, 1300] : [300, 1300, 2400], scale, size, say, place: s => { put(s); pose(0); draw(true); } });
-    out.innerHTML = `<p>${W.name} · 20판 · 초당 ${pace.half ? 30 : 60}장 · 선명도 ${Math.round(scale * 100)}% · 첫 재기 ${tune.say?.map(f).join(' / ') ?? '-'}ms</p><p>${rode}</p><p>60장을 노리고 달려 보기(초당 장 수 · 보내는 ms)</p><ul>` + run.map(([n, v, j]) => `<li>${n}<b>${v.toFixed(0)} · ${f(j)}</b></li>`).join('') + `</ul><p>몰아서 그리기 : ${r.at.map(([s, a, j]) => `${s}m ${f(a)}(${f(j)})`).join(' · ')}. 빼면 ${r.cut.map(([n, v]) => `${n} ${f(v)}`).join(' · ')}</p>`;
+    out.innerHTML = `<p>${W.name} · 21판 · 초당 ${pace.half ? 30 : 60}장 · 선명도 ${Math.round(scale * 100)}% · 첫 재기 ${tune.say?.map(f).join(' / ') ?? '-'}ms</p><p>${rode}</p><p>60장을 노리고 달려 보기(초당 장 수 · 보내는 ms)</p><ul>` + run.map(([n, v, j]) => `<li>${n}<b>${v.toFixed(0)} · ${f(j)}</b></li>`).join('') + `</ul><p>몰아서 그리기 : ${r.at.map(([s, a, j]) => `${s}m ${f(a)}(${f(j)})`).join(' · ')}. 빼면 ${r.cut.map(([n, v]) => `${n} ${f(v)}`).join(' · ')}</p>`;
   } catch (e) { out.textContent = '점검하지 못했습니다: ' + e.message; } $('probe').classList.remove('live'); b.hidden = false;
 }; $('shutcheck').onclick = () => { fresh(); pose(0); gauges(); nav(); draw(true); show('ready'); snd.resume(); };
 $('home').onclick = () => { fresh(); show('ready'); snd.resume(); }; /* 나가기 : 첫 화면으로 돌아가 길을 다시 고른다 */ $('leave').onclick = () => { fresh(); books(); show('title'); fit(); }; press('back', () => { const s = car.s; car.reset(s, RACE ? 0 : 1.75); traffic?.sweep(s); held = true; input.used = false; });
