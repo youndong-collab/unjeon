@@ -1,6 +1,6 @@
-/* 순위표. 길마다 빠른 다섯 바퀴를 기기에 남긴다. 한 줄 = { t: 걸린 시간, d: 남긴 때(없으면 0), c: 구간 셋, g: 운전 점수(국도만), x: 이탈한 횟수(있을 때만) } */
+/* 순위표. 길마다 빠른 다섯 바퀴를 기기에 남긴다. 한 줄 = { t: 걸린 시간, d: 남긴 때(없으면 0), c: 구간 셋, g: 운전 점수(국도만), x: 이탈한 횟수(있을 때만), m: 'gt' 경주차로 세운 서킷 기록(없으면 세단) } */
 export const KINDS = ['country', 'circuit'], TOP = 5;
-const fit = r => r && Number.isFinite(r.t) && r.t > 20 && r.t < 36000 ? { t: r.t, d: Number.isFinite(r.d) ? r.d : 0, c: Array.isArray(r.c) && r.c.length === 3 && r.c.every(Number.isFinite) ? r.c : null, ...(Number.isFinite(r.g) ? { g: r.g } : {}), ...(r.x > 0 && Number.isFinite(r.x) ? { x: r.x } : {}) } : null;
+const fit = r => r && Number.isFinite(r.t) && r.t > 20 && r.t < 36000 ? { t: r.t, d: Number.isFinite(r.d) ? r.d : 0, c: Array.isArray(r.c) && r.c.length === 3 && r.c.every(Number.isFinite) ? r.c : null, ...(Number.isFinite(r.g) ? { g: r.g } : {}), ...(r.x > 0 && Number.isFinite(r.x) ? { x: r.x } : {}), ...(r.m === 'gt' ? { m: 'gt' } : {}) } : null;
 /* 저장된 글을 읽는다. 망가졌거나 없으면 빈 표 */
 export function load(raw) { let o; try { o = JSON.parse(raw ?? 'null'); } catch { } const R = {}; for (const k of KINDS) R[k] = (Array.isArray(o?.[k]) ? o[k] : []).map(fit).filter(Boolean).sort((a, b) => a.t - b.t).slice(0, TOP); R.top = Number.isFinite(o?.top?.g) ? { g: o.top.g, d: Number.isFinite(o.top.d) ? o.top.d : 0 } : null; return R; }
 /* 넣고 몇 위인지 돌려준다. 다섯 안에 들지 못하면 0 */

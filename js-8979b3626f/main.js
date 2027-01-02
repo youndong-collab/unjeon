@@ -6,7 +6,7 @@ import { setAir, makeSky, skyLight } from './sky.js';
 import { makeCabin, EYE, MID } from './cabin.js';
 import { loadPhotos, COUNT } from './photo.js';
 import { Post } from './post.js';
-import { Car, Driver, CAR, wheelOf } from './car.js';
+import { Car, Driver, wheelOf, steerFor, cornerAt } from './car.js';
 import { input, startTilt, layout, center, bindPedals, readInput, readView, releaseAll } from './input.js';
 import { Sound } from './sound.js';
 import { Lap, clock as mmss, signed } from './lap.js';
@@ -19,7 +19,7 @@ import { Grade } from './grade.js';
 import { Traffic } from './traffic.js';
 import { fleet, shadowCar } from './vehicles.js';
 const Q = new URLSearchParams(/[?&]fps\b/.test(location.search) ? 'fps' : ''), num = (k, d) => Q.has(k) ? +Q.get(k) : d, KEEP = (k, v) => { try { if (v !== undefined) localStorage[k] = v; return localStorage[k]; } catch { } }, which = (Q.get('c') ?? KEEP('unjeonCourse')) === 'circuit' ? 'circuit' : 'country', RACE = which === 'circuit', mod = { country, circuit }[which], $ = i => document.getElementById(i), STILL = Q.has('shot'), AUTO = Q.has('auto'), D2R = Math.PI / 180;
-const st = { s: num('s', RACE ? 300 : 452), off: num('off', RACE ? -2.9 : 1.75), kmh: num('kmh', RACE ? 94 : 58), rpm: num('rpm', RACE ? 3850 : 1480), steer: num('steer', RACE ? 42 : -11), pitch: num('pitch', 0), roll: num('roll', 0) };
+const st = { s: num('s', RACE ? 300 : 452), off: num('off', RACE ? -2.9 : 1.75), kmh: num('kmh', RACE ? 94 : 58), rpm: num('rpm', RACE ? 6400 : 1480), steer: num('steer', RACE ? 42 : -11), pitch: num('pitch', 0), roll: num('roll', 0) };
 const stage = $('stage'), renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false, depth: false });
 renderer.toneMapping = T.AgXToneMapping; renderer.toneMappingExposure = num('ex', 1.04); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.autoClear = false; renderer.info.autoReset = false; renderer.shadowMap.autoUpdate = false;
 let step = 0; const STEPS = COUNT + (RACE ? 15 : 15) + 3, tick = () => { step++; $('bar').style.width = Math.min(100, step / STEPS * 100) + '%'; }, wait = () => new Promise(r => setTimeout(r)), times = {}, clock = performance.now(); let mark = clock; const lap = n => { const t = performance.now(); times[n] = Math.round(t - mark); mark = t; };
@@ -39,17 +39,17 @@ function level(a) { LV = a; const c = Math.cos(a * D2R), s = Math.sin(a * D2R), 
 /* ---- 차와 눈의 자리 ---- */
 const START = RACE ? [W.C.L - 5.3, -2.7] : [190, 1.75], car = new Car(W.C, ...START), driver = new Driver(car), BACK = .32; let lit = 1;
 /* ---- 기록 : 국도는 출발한 곳 바로 앞(s = 200)에 선을 둔다. 순위표는 두 길 것을 함께 들고 있는다 ---- */
-const LIMIT = [[0, 40], [225, 60], [1500, 40], [1900, 60], [2575, 50], [3072, 40]], lim = s => LIMIT.reduce((a, [p, v]) => s >= p ? v : a, 40), MARK = RACE ? 0 : 200, BEST = RACE ? 'unjeonLap' : 'unjeonLapRoad', ranks = load(KEEP('unjeonRank')), keepRanks = () => KEEP('unjeonRank', JSON.stringify(ranks)), SAVES = (() => { KEEP('unjeonTry', '1'); const ok = KEEP('unjeonTry') === '1'; try { localStorage.removeItem('unjeonTry'); } catch { } return ok; })();      // 비공개 창처럼 저장이 막힌 곳도 있다
+const LIMIT = [[0, 40], [225, 60], [1500, 40], [1900, 60], [2575, 50], [3072, 40]], lim = s => LIMIT.reduce((a, [p, v]) => s >= p ? v : a, 40), MARK = RACE ? 0 : 200, BEST = RACE ? 'unjeonLapGT' /* 세단 때의 것은 unjeonLap */ : 'unjeonLapRoad', ranks = load(KEEP('unjeonRank')), keepRanks = () => KEEP('unjeonRank', JSON.stringify(ranks)), SAVES = (() => { KEEP('unjeonTry', '1'); const ok = KEEP('unjeonTry') === '1'; try { localStorage.removeItem('unjeonTry'); } catch { } return ok; })();      // 비공개 창처럼 저장이 막힌 곳도 있다
 let note = null, noteT = 0, fresher = null; const say = (n, sec) => { if (n.row && noteT > 0 && !note.row) return; note = n; noteT = sec; tN = 0; };      // 가운데 화면에 잠깐 띄우는 것. 구간과 한 바퀴가 감점 알림보다 먼저다
 const laps = new Lap(W.C.L, (() => { try { return JSON.parse(KEEP(BEST) ?? 'null'); } catch { } })(), b => KEEP(BEST, JSON.stringify(b)), { at: MARK, out: RACE ? undefined : off => off < -.93 || off > 5.5, onCut: (k, v, d) => say({ name: `${k + 1}구간`, big: v.toFixed(2), side: d == null ? '' : signed(d), good: d == null ? 0 : d < 0 ? 1 : -1, sub: (d == null ? '첫 기록' : '내 최고 기록과 견준 차이') + (laps.slips ? `  이탈 ${laps.slips}번` : '') }, 3.6), onLap: lapDone, onSlip: n => say({ row: RACE ? '트랙 이탈' : '차로 이탈', val: n + '번' }, 2.6) });
-/* 순위표가 생기기 전에 세운 서킷 기록을 옮긴다. 구간은 서킷을 열었을 때 채운다 */
-{ const R = ranks.circuit; if (!R.length) try { const t = JSON.parse(KEEP('unjeonLap') ?? 'null')?.t; if (add(R, { t, d: 0 })) keepRanks(); } catch { } if (RACE && R[0] && !R[0].c && Math.abs(R[0].t - laps.best?.t) < .002) { R[0].c = laps.ref.map(v => +v.toFixed(3)); keepRanks(); } }
+/* 순위표가 생기기 전에 세단으로 세운 서킷 기록을 옮긴다 */
+{ const R = ranks.circuit; if (!R.length) try { const t = JSON.parse(KEEP('unjeonLap') ?? 'null')?.t; if (add(R, { t, d: 0 })) keepRanks(); } catch { } }
 const grade = RACE ? null : new Grade(lim, W.C.L), traffic = RACE ? null : new Traffic(W.C, lim, { seed: Date.now() & 65535 }), cars = traffic && fleet(W.shade, traffic.cars), rival = shadowCar(); world.add(rival.group); if (cars) world.add(cars.group); let rivalOn = KEEP('unjeonRival') !== '0';
 function lapDone(r) {
-  const g = grade?.end(); let n = 0; grade?.begin(); if (r.ok) { const rec = { t: r.t, d: Date.now(), c: r.c, x: r.slips, ...(g ? { g: g.score } : {}) }; n = add(ranks[which], rec); fresher = n ? ranks[which][n - 1] : null; if (g && g.score > (ranks.top?.g ?? -1)) ranks.top = { g: g.score, d: rec.d }; keepRanks(); }
+  const g = grade?.end(); let n = 0; grade?.begin(); if (r.ok) { const rec = { t: r.t, d: Date.now(), c: r.c, x: r.slips, ...(RACE ? { m: 'gt' } : {}), ...(g ? { g: g.score } : {}) }; n = add(ranks[which], rec); fresher = n ? ranks[which][n - 1] : null; if (g && g.score > (ranks.top?.g ?? -1)) ranks.top = { g: g.score, d: rec.d }; keepRanks(); }
   const lost = g ? g.items.filter(i => i.bad).sort((a, b) => a.pts - b.pts).slice(0, 2).map(i => i.name + ' ' + i.how).join(', ') : ''; say({ name: '한 바퀴', big: mmss(r.t), side: r.ok ? (r.diff == null ? '첫 기록' : signed(r.diff)) : '제외', good: r.ok ? (r.diff == null || r.diff < 0 ? 1 : -1) : -1, top: n ? n + '위' : '', sub: r.ok ? (g ? `운전 ${g.score}점` + (lost ? '  ' + lost : '') : (n ? '순위표에 올랐습니다' : '5위 안에 들지 못했습니다') + (r.slips ? `  이탈 ${r.slips}번` : '')) : '길을 가로질러 기록에서 뺐습니다' }, 7); report(r, g, n); books();
 }
-function put(s, off = RACE ? W.C.val(W.C.ideal, s) : 1.75, kmh = RACE ? W.C.val(W.C.speed, s) * 3.6 : 58, steer) { car.reset(s, off); car.u = kmh / 3.6; car.rpm = st.rpm; car.gear = 5; car.still = true; const k = W.C.at(s).k; car.sw = steer ?? (Math.atan(k * 2.8) + .0027 * k * car.u ** 2) / D2R * CAR.ratio; car.ay = car.u * car.u * k; for (let i = 0; i < 90; i++) car.body(1 / 60); }
+function put(s, off = RACE ? W.C.val(W.C.ideal, s) : 1.75, kmh = RACE ? W.C.val(W.C.speed, s) * 3.6 : 58, steer) { car.reset(s, off); car.u = kmh / 3.6; car.rpm = st.rpm; car.gear = 5; car.still = true; const k = W.C.at(s).k; car.sw = steer ?? steerFor(k, car.u, car.C) / D2R * car.C.ratio; car.ay = car.u * car.u * k; for (let i = 0; i < 90; i++) car.body(1 / 60); }
 if (STILL) put(st.s, st.off, st.kmh, Q.has('steer') ? st.steer : undefined);
 function pose(dt) {
   MOVE.value = Math.abs(car.u) / 60;
@@ -65,8 +65,8 @@ function pose(dt) {
 /* ---- 계기판과 가운데 화면 ---- */
 let P0 = null, tDrive = 0;
 /* 다음 굽이를 편하게 돌 수 있는 빠르기(옆으로 0.5g)와 굽이 들머리까지 남은 거리 */
-function nextTurn() { const C = W.C, T0 = nextTurn.T ??= C.turns.map(t => { let v = 1e9, at = t.s0; for (let s = t.s0 - 20; s < t.s1 + 20; s += 2) { const q = Math.sqrt(4.9 / Math.max(1e-4, Math.abs(C.val(C.kLine, C.wrap(s))))); if (q < v) { v = q; at = s; } } return { s0: t.s0, at, v, kmh: Math.round(v * 3.6 / 5) * 5, right: t.R > 0 }; }), t = T0.find(t => t.at > car.s) ?? T0[0], go = a => { const d = a - car.s; return d < -C.L / 2 ? d + C.L : d; }, far = Math.max(0, go(t.s0)), room = Math.max(4, go(t.at) - 12); return { kmh: t.kmh, right: t.right, far, hurry: (car.u * car.u - t.v * t.v) / 2 / room > 3.6 }; }
-function gauges() { const line = RACE ? { turn: nextTurn(), line3: laps.n ? laps.n + '랩째' : '출발 전' } : { line1: (car.odo / 1000).toFixed(1) + ' km', line2: '평균 ' + (tDrive > 5 ? Math.round(car.odo / tDrive * 3.6) : 0) + ' km/h', line3: '바깥 17°C' }; cab.gauges({ kmh: car.kmh, rpm: car.rpm, gear: car.dir, fuel: .68, esc: car.esc > 0, ...line }); }
+function nextTurn() { const C = W.C, T0 = nextTurn.T ??= C.turns.map(t => { let v = 1e9, at = t.s0; for (let s = t.s0 - 20; s < t.s1 + 20; s += 2) { const q = Math.min(75, cornerAt(C.val(C.kLine, C.wrap(s)), car.C.advise, car.C)); if (q < v) { v = q; at = s; } } return { s0: t.s0, at, v, kmh: Math.round(v * 3.6 / 5) * 5, right: t.R > 0 }; }), t = T0.find(t => t.at > car.s) ?? T0[0], go = a => { const d = a - car.s; return d < -C.L / 2 ? d + C.L : d; }, far = Math.max(0, go(t.s0)), room = Math.max(4, go(t.at) - 12); return { kmh: t.kmh, right: t.right, far, hurry: (car.u * car.u - t.v * t.v) / 2 / room > car.C.hurry }; }
+function gauges() { const line = RACE ? { turn: nextTurn(), line3: laps.n ? laps.n + '랩째' : '출발 전' } : { line1: (car.odo / 1000).toFixed(1) + ' km', line2: '평균 ' + (tDrive > 5 ? Math.round(car.odo / tDrive * 3.6) : 0) + ' km/h', line3: '바깥 17°C' }; cab.gauges({ kmh: car.kmh, rpm: car.rpm, gear: RACE && car.dir === 'D' ? car.gear : car.dir, dial: car.C.dial, fuel: .68, esc: car.esc > 0, ...line }); }
 function nav() {
   P0 ??= Array.from({ length: Math.ceil(W.C.L / 8) }, (_, i) => { const q = W.C.at(i * 8); return [q.x, q.z]; }); const now = new Date(2027, 8, 20, 10, 20 + tDrive / 60), clock = `오전 ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`; if (note && !note.row) return cab.nav({ note }); const rows = R => { if (note?.row) R[2] = [note.row, note.val, true]; return R; }, G = rivalOn && laps.ghost(), gp = G && W.C.pos(G.s, 0);
   /* 서킷 : 한 바퀴를 다 보여 준다. 출발하는 곧은길이 위에 오게 눕힌다 */
@@ -87,9 +87,9 @@ function draw(both) {
   renderer.setRenderTarget(post.rt); renderer.clear(); renderer.render(world, cam); renderer.clearDepth(); renderer.shadowMap.needsUpdate = true; renderer.render(cab.scene, inner); if (RACE && !Q.has('noblur')) post.move(cam, MOVE.value, car.r / 60, EYE); post.end(frameNo++, scale);
 }
 /* ---- 달리기 ---- */
-const snd = new Sound(); let mode = 'title', last = 0, acc = 0, tG = 0, tN = 0, held = true, ms = 16.7; const ctl = { wheel: 0, gas: 0, brake: 0 }, pace = new Pace(scale);
+const snd = new Sound(RACE); let mode = 'title', last = 0, acc = 0, tG = 0, tN = 0, held = true, ms = 16.7; const ctl = { wheel: 0, gas: 0, brake: 0 }, pace = new Pace(scale);
 function sim(dt) {
-  if (AUTO) Object.assign(ctl, driver.ctl(dt)); else { readInput(dt); ctl.wheel = wheelOf(input.tilt, car.kmh, [.78, 1, 1.28][input.sens]); ctl.gas = input.gas; ctl.brake = input.brake; if (held) { if (input.used) held = false; else ctl.brake = .5; } }
+  if (AUTO) Object.assign(ctl, driver.ctl(dt)); else { readInput(dt); ctl.wheel = wheelOf(input.tilt, car.kmh, [.78, 1, 1.28][input.sens], car.C); ctl.gas = input.gas; ctl.brake = input.brake; if (held) { if (input.used) held = false; else ctl.brake = .5; } }
   move(dt, ctl); if (car.kmh > 1) tDrive += dt;
 }
 function move(dt, c) {
@@ -100,7 +100,7 @@ function ui() { $('gas').style.setProperty('--p', ctl.gas.toFixed(3)); $('brake'
 function adapt(d) { if (Q.has('scale') || STILL) return; if (pace.step(d)) { scale = pace.scale; post.size(VW * DPR * scale, VH * DPR * scale); } ms = pace.ms; }
 const PROF = Q.has('prof') ? (window.PROF = {}) : null, tm = (n, f) => { if (!PROF) return f(); const a = performance.now(); f(); (PROF[n] ??= []).push(performance.now() - a); };
 function loop(t) {
-  requestAnimationFrame(loop); const d = Math.min(100, t - last); last = t; const dt = d / 1000; if (mode === 'pause') { readView(dt); if (Math.abs(input.view - LV) > .02) { level(input.view); draw(false); } return; } if (mode === 'drive') { sim(Math.min(dt, .05)); ui(); adapt(d); } else if (mode === 'ready') { readInput(dt); car.sw += (clamp(wheelOf(input.tilt, 40), -200, 200) - car.sw) * Math.min(1, dt * 12); }
+  requestAnimationFrame(loop); const d = Math.min(100, t - last); last = t; const dt = d / 1000; if (mode === 'pause') { readView(dt); if (Math.abs(input.view - LV) > .02) { level(input.view); draw(false); } return; } if (mode === 'drive') { sim(Math.min(dt, .05)); ui(); adapt(d); } else if (mode === 'ready') { readInput(dt); car.sw += (clamp(wheelOf(input.tilt, 40, 1, car.C), -200, 200) - car.sw) * Math.min(1, dt * 12); }
   snd.update(car, ctl, dt, mode === 'drive', traffic?.near(car), traffic?.horn); level(mode === 'drive' ? input.view : 0); tm('pose', () => pose(dt)); if (t - tN > (RACE ? 190 : 330)) { tN = t; tG = t - 30; tm('nav', nav); } else if (t - tG > 82) { tG = t; tm('gauge', gauges); } tm('draw', () => draw(false)); if (Q.has('fps')) $('fps').textContent = `${(1000 / ms).toFixed(0)}장 ${Math.round(scale * 100)}% ${renderer.info.render.calls}번 ${(renderer.info.render.triangles / 1000) | 0}k`;
 }
 /* ---- 시작과 쉼 ---- */
@@ -112,8 +112,8 @@ press('stop', () => { releaseAll(); show('pause'); snd.pause(); }); $('resume').
 /* ---- 순위표와 지난 바퀴 ---- */
 function books() {
   $('rival-note').textContent = laps.best ? '' : '한 바퀴를 마치면 나타납니다'; if (!SAVES) $('rank-note').textContent = '이 창에서는 기록을 저장할 수 없어 닫으면 사라집니다. 비공개 창이 아닌 곳에서 열어 주세요.';
-  for (const [k, name] of [['country', '한적한 국도'], ['circuit', '늘봄 서킷']]) { const R = ranks[k]; $('best-' + k).textContent = R[0] ? '1위 ' + mmss(R[0].t) : k === 'country' ? '한 바퀴 3.2km' : '한 바퀴 2.9km';
-    $('book-' + k).innerHTML = `<h3>${name}<small>${k === 'country' ? (ranks.top ? `최고 운전 점수 ${ranks.top.g}점` : '시간 · 운전 점수') : '시간 · 구간 셋'}</small></h3><ol>` + Array.from({ length: TOP }, (_, i) => { const r = R[i]; return r ? `<li${r === fresher ? ' class="new"' : ''}>${i + 1}<b>${mmss(r.t)}</b><span>${k === 'country' ? (r.g == null ? '' : `운전 ${r.g}점`) : (r.c ?? []).map(v => v.toFixed(1)).join(' · ')}${r.x ? ` <em>이탈 ${r.x}</em>` : ''}</span><small>${day(r.d)}</small></li>` : `<li class="no">${i + 1}<b>-</b></li>`; }).join('') + '</ol>'; }
+  for (const [k, name] of [['country', '한적한 국도'], ['circuit', '늘봄 서킷']]) { const R = ranks[k]; $('best-' + k).textContent = R[0] ? '1위 ' + mmss(R[0].t) : k === 'country' ? '세단 · 3.2km' : '경주차 · 2.9km';
+    $('book-' + k).innerHTML = `<h3>${name}<small>${k === 'country' ? (ranks.top ? `최고 운전 점수 ${ranks.top.g}점` : '시간 · 운전 점수') : '시간 · 구간 셋'}</small></h3><ol>` + Array.from({ length: TOP }, (_, i) => { const r = R[i]; return r ? `<li${r === fresher ? ' class="new"' : ''}>${i + 1}<b>${mmss(r.t)}</b><span>${k === 'country' ? (r.g == null ? '' : `운전 ${r.g}점`) : r.m ? (r.c ?? []).map(v => v.toFixed(1)).join(' · ') : '세단'}${r.x ? ` <em>이탈 ${r.x}</em>` : ''}</span><small>${day(r.d)}</small></li>` : `<li class="no">${i + 1}<b>-</b></li>`; }).join('') + '</ol>'; }
 }
 function report(r, g, n) { $('report').innerHTML = `<h3>지난 바퀴${n ? ' · ' + n + '위' : r.ok ? ' · 5위 밖' : ' · 기록 제외'}</h3><strong>${mmss(r.t)}${g ? `<small>운전 ${g.score}점</small>` : ''}</strong>` + (g ? g.items.map(i => `<div>${i.name}<i>${i.how}</i><i class="${i.bad ? 'down' : ''}">${i.pts}/20</i></div>`).join('') + (g.hit ? `<div>부딪힘<i>${g.hit}번</i><i class="down">−${g.hit * 15}</i></div>` : '') : r.c.map((v, i) => `<div>${i + 1}구간<i>${v.toFixed(2)}</i><i class="${r.d ? (r.d[i] < 0 ? 'up' : 'down') : ''}">${r.d ? signed(r.d[i]) : ''}</i></div>`).join('') + (r.slips ? `<div>트랙 이탈<i>${r.slips}번</i></div>` : '')); }
 for (const b of document.querySelectorAll('[data-book]')) b.onclick = () => { books(); document.body.dataset.rank = '1'; }; $('shut').onclick = () => { delete document.body.dataset.rank; }; const mate = () => document.querySelectorAll('[data-rival]').forEach(b => b.classList.toggle('on', (b.dataset.rival === '1') === rivalOn)); for (const b of document.querySelectorAll('[data-rival]')) b.onclick = () => { rivalOn = b.dataset.rival === '1'; KEEP('unjeonRival', b.dataset.rival); mate(); if (!rivalOn) rival.hide(); draw(false); }; mate();
