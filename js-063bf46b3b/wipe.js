@@ -3,9 +3,13 @@
    운전석 날이 앞서 올라가고 보조석 날이 뒤따라와, 앞 유리 가운데는 둘이 번갈아 닦는다. 내려올 때는 보조석 날이 앞선다. 그래서 부딪히지 않는다 */
 /* [축 X, 축 V, 닦기 시작하는 반지름, 끝, 누운 각, 선 각] */
 export const WP = [[-.72, -.03, .20, .90, .03, 1.54], [-.05, -.09, .36, .84, .02, 1.76]];
+/* 경주차는 큰 와이퍼 하나. 가운데 밑을 축으로 거의 반 바퀴를 쓸고, 보조석 쪽에 눕는다. 무게와 공기 저항을 줄이려고 하나만 단다 */
+export const GT = [[0, -.07, .20, .84, .07, 2.97]];
 export const SWEEP = 1.30;                     // 한 번 올라갔다 내려오는 시간(초). 1분에 46번, 실제 세단의 느린 단
 export const LEN = .9045, half = t => .87 + (.76 - .87) * t;      // 유리의 높이, 높이 t(0~1)에서의 반 너비
 /* 움직이기 시작한 지 t초 뒤 얼마나 올라갔나 0~1 */
-export const lift = t => t < SWEEP ? (1 - Math.cos(t / SWEEP * 6.2831853)) / 2 : 0;
-export const angle = (w, t) => w[4] + (w[5] - w[4]) * lift(t);
+export const lift = (t, T = SWEEP) => t < T ? (1 - Math.cos(t / T * 6.2831853)) / 2 : 0;
+export const angle = (w, t, T = SWEEP) => w[4] + (w[5] - w[4]) * lift(t, T);
+/* 차마다 : 날들, 오가는 시간, 쉬는 시간 [서 있을 때, 빨리 달릴 때]. 경주차는 비가 오면 쉬지 않고 돌린다 */
+export const KIT = { sedan: { W: WP, T: SWEEP, rest: [1.15, .12] }, racer: { W: GT, T: 1.36, rest: [.55, .04] } };
 export const wiped = (w, x, v) => { const r = Math.hypot(x - w[0], v - w[1]), a = Math.atan2(v - w[1], x - w[0]); return r > w[2] && r < w[3] && a > w[4] && a < w[5]; };

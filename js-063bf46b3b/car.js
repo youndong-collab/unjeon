@@ -20,6 +20,8 @@ export const RACER = { name: 'racer', m: 1340, Iz: 1950, a: 1.46, b: 1.20, h: .4
   idle: 1150, stall: [2200, 5200], conv: 0, creep: 20, up: [3600, 8350, 1.5], force: 8450, down: [2500, 5900, 1.5], after: 8100, lug: 2200, shift: [.05, .06], hold: [.35, .12, .25], engage: 5700,
   esc: { over: .06, tail: .065, front: [.11, .18], yaw: 6500, slow: 3.2 }, body: { pitch: .011, roll: .019, hz: [2.1, 2.3, 2.4], head: .018, ax: [-22, 11], ay: 20 },
   full: [13.6, 5.2], gain: [[0, 4.8], [20, 4.6], [45, 4.1], [70, 3.6], [100, 3.05], [130, 2.55], [170, 2.0], [220, 1.55], [300, 1.2]], advise: 7.0, hurry: 6.5, dial: [300, 20, 60, 9, 8.4], run: { limit: 285, lat: 12.4, stop: 12, far: 280 } };
+/* 빗길의 경주차 : 홈이 파인 빗길용 타이어로 갈아 끼웠다. 물을 퍼내지만 마른 길의 슬릭보다는 3할쯤 덜 버틴다. 타이어가 더 작은 각에서 미끄러지기 시작하므로 자세 제어도 그만큼 일찍 돕는다 */
+export const WETRACER = { ...RACER, mu: [.34, 1.05], full: [9.5, 3.8], advise: 4.9, hurry: 4.6, esc: { ...RACER.esc, over: .05, tail: .047, front: [.078, .128] }, run: { ...RACER.run, lat: 8.7, stop: 8.2 } };
 const table = (T, n) => { for (let i = 1; i < T.length; i++) if (n < T[i][0]) return lerp(T[i - 1][1], T[i][1], (n - T[i - 1][0]) / (T[i][0] - T[i - 1][0])); return T[T.length - 1][1]; };
 /* 굽은 정도 k인 길을 빠르기 u로 돌 때 앞바퀴를 꺾을 각(라디안), 공기 힘까지 쳐서 옆 힘 a로 돌 수 있는 빠르기(m/s) */
 export const steerFor = (k, u, C) => Math.atan(k * (C.a + C.b)) + C.K * k * u * u;

@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { noiseMap } from './kit.js';
 import { PH } from './photo.js';
-import { WX, WETFP, WETFM, WETOUT } from './wet.js';
+import { WX, WETFP, wetFm, wetOut, RUNOFF } from './wet.js';
 /* 그늘 지도 : 나무마다 해 반대쪽으로 드리운 그늘을 한 장에 그려 둔다. 먼 곳의 그림자, 차 안으로 드는 볕의 깜박임에 쓴다 */
 export class Shade {
   constructor(center, size, sunDir, N = 2048) { this.cx = center[0]; this.cz = center[1]; this.size = size; this.N = N; this.sun = sunDir; const c = this.c = document.createElement('canvas'); c.width = c.height = N; const g = this.g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, N, N);
@@ -22,7 +22,8 @@ export const inject = (m, sh0, { vp = '', vm = '', fp, fm, fr = '', fn = '', tex
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n { float sm=texture2D(uSh,(vW.xz-uAr.xy)/uAr.z+.5).r, fk=smoothstep(${SHFAR[0].toFixed(1)},${SHFAR[1].toFixed(1)},length(vViewPosition)); float kk=mix(1.,mix(.10,1.,sm*sm),fk); reflectedLight.directDiffuse*=kk; reflectedLight.directSpecular*=kk; reflectedLight.indirectDiffuse*=mix(.62,1.,sm); }`);
   /* 흐린 날 : 나무 밑은 그늘 지도만으로 어둡게 한다 */ if (WX.rain) sh.fragmentShader = sh.fragmentShader.replace(/\{ float sm=texture2D\(uSh[^}]*\}/, '{ float sm=texture2D(uSh,(vW.xz-uAr.xy)/uAr.z+.5).r; reflectedLight.directDiffuse*=mix(.35,1.,sm); reflectedLight.indirectDiffuse*=mix(.56,1.,sm); }'); if (fo) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', fo + '\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => key + (WX.rain ? 'w' : ''); return m; };
 export const LINE = `float ln(float x,float c,float h,float w){ return clamp((h-abs(x-c))/w+.5,0.,1.)*min(1.,2.*h/w); } float hs(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }`;
-export const roadMat = sh => inject(new T.MeshStandardMaterial({ roughness: .9, envMapIntensity: .55 }), sh, { tex: { uR: PH.road, uL: PH.leaf }, vp: 'attribute vec2 rd; varying vec2 vRd;', vm: 'vRd=rd;', ...(WX.rain ? { uni: WX.u, fo: WETOUT } : {}), fp: `varying vec2 vRd; vec3 gTs; float gNr; ${LINE} ${WX.rain ? WETFP : ''}`, fm: `
+/* hill = 오르내리는 길. 젖었을 때 물이 흘러내리고, 비침도 기운 면을 따른다 */
+export const roadMat = (sh, hill = false) => inject(new T.MeshStandardMaterial({ roughness: .9, envMapIntensity: .55 }), sh, { tex: { uR: PH.road, uL: PH.leaf }, vp: 'attribute vec2 rd; varying vec2 vRd;', vm: 'vRd=rd;', ...(WX.rain ? { uni: WX.u, fo: wetOut({ slope: hill }) } : {}), fp: `varying vec2 vRd; vec3 gTs; float gNr; ${LINE} ${WX.rain ? WETFP : ''}`, fm: `
   vec2 R=vRd; float X=abs(R.x), w=max(fwidth(R.x),.0008), D=length(vViewPosition), near=1.-smoothstep(4.,34.,D);
   vec4 a=texture2D(uN,R*vec2(.021,.011)), b=texture2D(uN,R*.19), c=texture2D(uN,R*1.7); vec3 p1=texture2D(uR,R*vec2(1.02,.383)).rgb, p2=texture2D(uR,vec2(R.y,-R.x)*vec2(.37,.139)+.3).rgb; gTs=p1; gNr=near;
   float gr=pow(p1.r*2.55,1.9)*mix(1.,pow(p2.r*2.55,1.6),.55); float g=mix(1.,gr,.85)*(1.+.34*(a.r-.5)+.30*(b.g-.5));
@@ -37,7 +38,7 @@ export const roadMat = sh => inject(new T.MeshStandardMaterial({ roughness: .9, 
   /* 갓길의 흙모래와 낙엽 */
   float dust=smoothstep(4.15,5.0,X+.75*(b.g-.5)+.35*(c.g-.5)); col=mix(col,vec3(.235,.19,.135)*(.45+.9*c.b)*mix(1.,gr,.5),dust); vec3 lf=texture2D(uL,R*.62).rgb; float shd=1.-texture2D(uSh,(vW.xz-uAr.xy)/uAr.z+.5).r; float lv=smoothstep(.34,.52,dot(lf,vec3(.5,.4,.1)))*smoothstep(.55,.95,shd*1.1+.55*smoothstep(3.3,5.,X)+.4*(c.r-.5)); col=mix(col,lf*.75,lv*.85);
   float wear=clamp(1.05-.42*smoothstep(.50,.78,b.g)-.45*(1.35-gr)*near-.20*tr,.06,1.)*(1.-.75*tar); float y2=ln(X,.17,.066,w), wh=ln(X,3.5,.078,w)*(1.-dust*.8);
-  col=mix(col,vec3(.56,.33,.052)*(.72+.34*gr),y2*wear*.94); col=mix(col,vec3(.56,.555,.53)*(.72+.34*gr),wh*wear*.94); diffuseColor.rgb=col; ${WX.rain ? WETFM : ''}`,
+  col=mix(col,vec3(.56,.33,.052)*(.72+.34*gr),y2*wear*.94); col=mix(col,vec3(.56,.555,.53)*(.72+.34*gr),wh*wear*.94); diffuseColor.rgb=col; ${WX.rain ? wetFm(undefined, hill ? RUNOFF() : '') : ''}`,
   fr: 'roughnessFactor=mix(.90,.74,tr*.8+oil*.3)-.12*(y2+wh)*wear-.26*tar*(1.-dust); roughnessFactor=clamp(roughnessFactor+.10*(1.-gr),.42,.97);',
   fn: '{ vec3 up=normal; vec3 dx=normalize(dFdx(vViewPosition)), tx=normalize(cross(vec3(viewMatrix[1].xyz),up)+1e-4); tx=normalize(tx-up*dot(tx,up)); vec3 ty=cross(up,tx); vec2 q=(gTs.gb*2.-1.)*gNr*.55; normal=normalize(up+tx*q.x+ty*q.y); }' }, 'road2');
 /* 깎은 바위 : 비스듬한 켜와 갈라진 금, 틈에 낀 흙과 이끼. 기울기(nR)로 울퉁불퉁한 결도 만든다 */
@@ -57,4 +58,4 @@ export const landMat = (sh, rock = false) => inject(new T.MeshLambertMaterial({ 
   vec3 pad=mix(grass*.92,rice,smoothstep(.55-fq*.8,.95+fq*.8,bd)); pad*=1.-.50*ln(bd,.85,.20,max(fq,.02))*(1.-smoothstep(60.,190.,D));
   vec3 l1=texture2D(uL,p*.31).rgb, l2=texture2D(uL,p.yx*.067).rgb; vec3 wood=mix(l1,l2,.3+.5*fr)*vec3(.255,.285,.25)*(.5+.6*b.g); wood=mix(wood,grass*.55,smoothstep(.30,.74,b.r*.6+a.g*.4+.3*(c.r-.5))*.8);
   vec3 conc=vec3(.31,.30,.275)*(.62+.35*b.g+.35*c.b+.25*(texture2D(uN,p*.9).a-.5)*(1.-smoothstep(4.,40.,D)));
-  vec3 col=mix(grass,wood,vKd.y); col=mix(col,pad,smoothstep(.45,.55,vKd.x+.12*(c.g-.5))); col=mix(col,conc,smoothstep(.45,.55,vKd.z)); ${rock ? ROCK : ''} diffuseColor.rgb=col${WX.rain ? '*vec3(.74,.79,.76)' : ''};`, fn: rock ? ROCKN : '' }, rock ? 'land2r' : 'land2');
+  vec3 col=mix(grass,wood,vKd.y); col=mix(col,pad,smoothstep(.45,.55,vKd.x+.12*(c.g-.5))); col=mix(col,conc,smoothstep(.45,.55,vKd.z)); ${rock ? ROCK : ''} diffuseColor.rgb=col${WX.rain ? '*vec3(.74,.79,.76)' + (rock ? '*mix(1.,.66,smoothstep(.45,.55,vKd.z))' : '') : ''};`, fn: rock ? ROCKN : '' }, rock ? 'land2r' : 'land2');

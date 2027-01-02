@@ -1,5 +1,6 @@
 /* 늘봄 서킷 : 맑은 가을 아침, 숲으로 둘러싸인 2.9km. 길의 모양과 셈은 track.js */
 import * as T from 'three';
+import { DULL } from './wet.js';
 import { rng, lerp, clamp, smooth, fbm, loft, merge, at, many, rbox, tint, paint } from './kit.js';
 import { ribbon, ridge, ridgeAt } from './course.js';
 import { Track, CENTER, hill, HALF } from './track.js';
@@ -10,6 +11,8 @@ import { plantKit, tuftGeo, tuftMat, tuftMesh, carAt, windAt, KINDS } from './pl
 import { PH } from './photo.js';
 const EL = 37.98 * Math.PI / 180, AZ = 128 * Math.PI / 180;
 export const look = { photo: true, skyGain: 1.0, sunDir: new T.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), -Math.cos(AZ) * Math.cos(EL)), sunCol: [1, .935, .825], sunPow: 8.4, skyAmb: [.80, .90, 1.05], amb: 2.1, haze: [.56, .635, .735], hazeSun: [1.30, 1.27, 1.16], punch: [1.24, 1.36], density: .00025, ground: [.19, .175, .11], body: 0x173d78, glare: .05 };
+/* 비 오는 날의 빛으로 바꾼다. 길을 짓기 전에 부른다 */
+export const rainy = () => Object.assign(look, DULL);
 const pause = () => new Promise(r => setTimeout(r)), F = '"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
 /* 얇은 면들을 모아 한 번에 그리기 위한 통 */
 class Bin { constructor() { this.L = []; } box(w, h, d, x, y, z, c, ry = 0, rx = 0) { this.L.push(tint(at(new T.BoxGeometry(w, h, d), x, y, z, rx, ry), ...c)); return this; } add(g, c) { this.L.push(c ? tint(g, ...c) : g); return this; } mesh(mat, { cast = true } = {}) { const m = new T.Mesh(merge(this.L), mat); m.castShadow = cast; m.receiveShadow = true; return m; } }

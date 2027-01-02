@@ -1,6 +1,8 @@
 /* 경주차의 차 안. 원점과 방향은 cabin.js와 같다(눈 = 원점, 앞 = -z, 차 가운데 x = MID). 거울, 앞유리, 햇빛은 cabin.js의 것을 함께 쓴다 */
 import * as T from 'three';
 import { lerp, clamp, smooth, loft, rbox, rrect, merge, at, paint, bumpMap, tint } from './kit.js';
+import { WX } from './wet.js';
+import { GT } from './wipe.js';
 export const SEAT = 1.06;      // 눈높이(땅에서). 세단보다 11cm 낮게 앉는다
 const F = '"Pretendard","Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif', RED = [.60, .025, .018], AMBER = [.80, .36, .015], GREEN = [.03, .36, .09], BLUE = [.02, .13, .52], WHITE = [.62, .63, .64], BLACK = [.018, .018, .02], GREY = [.16, .165, .17];
 
@@ -95,7 +97,8 @@ export function cockpit({ S, M, add, std, cv, curve, sweep, pillar, col, wheel, 
     const gap = [], lip = [], slit = (c0, c1, t, w, hi) => { const row = (d, h) => Array.from({ length: 9 }, (_, j) => at3(lerp(c0, c1, j / 8), t + d, h)); gap.push(loft([row(-w * .5, .0016), row(w * .62, .0016)])); lip.push(loft([row(w * .15, hi), row(w * .40, hi * .95), row(w, .0010)])); }; for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) slit(s * .36, s * .57, .36 + i * .062, .040, .0065); for (let i = 0; i < 4; i++) slit(s * .795, s * .905, .40 + i * .058, .034, .0035); } add(merge(gap), M.dark, { cast: false }); add(merge(lip), M.body, { cast: false });
     const pin = []; for (const s of [-1, 1]) { const p = at3(s * .30, .80, .004); pin.push(at(new T.CylinderGeometry(.016, .017, .004, 20), p[0] + s * .04, p[1], p[2], -.12), at(new T.CylinderGeometry(.0035, .0035, .014, 10), p[0] + s * .04, p[1] + .005, p[2])); } add(merge(pin), M.alu, { cast: false }); }
   add(loft([0, 1].map(k => Array.from({ length: 31 }, (_, j) => { const c = j / 15 - 1; return [MID + c * .84, -.248 - .02 * c * c + k * .008, lerp(-1.27, -1.15, k) + .11 * c * c]; }))), M.rubber);
-  { const g = new T.Group(); g.position.set(MID + .16, -.226, -1.222); g.rotation.set(-.55, 0, .03); S.add(g); add(rbox(.66, .008, .011, .003), M.rubber, { to: g, cast: false }); add(at(rbox(.40, .008, .010, .002), -.10, .012, .004, 0, 0, -.03), M.rubber, { to: g, cast: false }); }
+  /* 와이퍼 하나가 보조석 쪽에 누워 있다. 비가 오면 움직이는 것(rain.js)이 대신한다 */
+  if (!WX.rain) { const [w, , a, b, r] = GT[0], mid = (a + b) / 2, g = new T.Group(); g.position.set(MID + w + mid, -.222, -1.222); g.rotation.set(-.55, 0, r); S.add(g); add(rbox(b - a, .010, .012, .003), M.rubber, { to: g, cast: false }); add(at(rbox(.10, .012, .018, .003), 0, .012, .003), M.rubber, { to: g, cast: false }); add(at(rbox(mid, .010, .016, .003), -mid / 2, .010, .008), M.rubber, { to: g, cast: false }); }
   add(merge(bolts), M.alu, { cast: false });
 
   /* ---- 그리기 : 운전자 앞 화면. 한눈에 읽히도록 큰 것만. 위쪽 40점은 변속등 ---- */

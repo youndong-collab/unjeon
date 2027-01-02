@@ -1,5 +1,6 @@
 /* 달빛재 고갯길 : 가을이 들기 시작한 아침, 골짜기에서 산을 올라 고개를 넘고 반대쪽으로 내려오는 4.7km. 길과 산의 모양은 mountain.js */
 import * as T from 'three';
+import { DULL } from './wet.js';
 import { rng, lerp, clamp, smooth, fbm, loft, merge, at, many, rbox, tint, paint, bumpMap } from './kit.js';
 import { ribbon, ridge, ridgeAt } from './course.js';
 import { Pass, CENTER, SIZE, LAKE, TOP, SEA } from './mountain.js';
@@ -10,6 +11,8 @@ import { PH } from './photo.js';
 import { poles, village } from './village.js';
 const EL = 37.98 * Math.PI / 180, AZ = 158 * Math.PI / 180, KF = '"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 export const look = { photo: true, skyGain: 1.0, sunDir: new T.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), -Math.cos(AZ) * Math.cos(EL)), sunCol: [1, .925, .80], sunPow: 8.4, skyAmb: [.80, .90, 1.05], amb: 2.1, haze: [.56, .635, .735], hazeSun: [1.30, 1.27, 1.16], punch: [1.24, 1.36], density: .00030, ground: [.19, .165, .09], body: 0x26323f, glare: .05 };
+/* 비 오는 날의 빛으로 바꾼다. 길을 짓기 전에 부른다 */
+export const rainy = () => Object.assign(look, DULL);
 const pause = () => new Promise(r => setTimeout(r));
 /* ---- 산길에만 있는 표지 ---- */
 const tri = draw => paint(256, 256, g => { g.clearRect(0, 0, 256, 256); g.lineJoin = 'round'; g.beginPath(); g.moveTo(128, 30); g.lineTo(236, 218); g.lineTo(20, 218); g.closePath(); g.lineWidth = 34; g.strokeStyle = '#c51f22'; g.stroke(); g.fillStyle = '#f0b51c'; g.fill(); g.fillStyle = g.strokeStyle = '#16181b'; draw(g); });
@@ -49,7 +52,7 @@ export async function build(renderer, tick = () => { }) {
     const o = new T.BufferGeometry(); for (const k in A) { const n = A[k][0].itemSize, a = new Float32Array(base * n); let p = 0; for (const b of A[k]) { a.set(b.array, p); p += b.array.length; } o.setAttribute(k, new T.BufferAttribute(a, n)); } o.setIndex([...full, ...thin]); o.computeBoundingSphere(); const c = o.boundingSphere; lods.push({ g: o, x: c.center.x, z: c.center.z, r: c.radius, n: full.length, m: thin.length }); return o; };
   const upto = (o, far, x = o.position.x, z = o.position.z) => { rest.push({ o, x, z, far }); return o; };
   /* ---- 땅 ---- */
-  const lm = landMat(shade, true), rm = roadMat(shade), O = [5.05, 5.35, 5.45, 5.95, 6.05, 6.6, 7.3, 7.6, 8.3, 9.3, 10.8, 12.8, 15.4, 18.5], roadC = [-5.1, -4.3, -3.5, -1.7, 0, 1.7, 3.5, 4.3, 5.1], N = Math.round(L / 90), col = (s, sd, j) => { const w = C.room(s, sd), m = reach(s, sd) - w, o = O[j]; return o <= 5.45 ? o : w + (o <= 7.6 ? o : 7.6 + (o - 7.6) * (m - 7.6) / 10.9); };
+  const lm = landMat(shade, true), rm = roadMat(shade, true), O = [5.05, 5.35, 5.45, 5.95, 6.05, 6.6, 7.3, 7.6, 8.3, 9.3, 10.8, 12.8, 15.4, 18.5], roadC = [-5.1, -4.3, -3.5, -1.7, 0, 1.7, 3.5, 4.3, 5.1], N = Math.round(L / 90), col = (s, sd, j) => { const w = C.room(s, sd), m = reach(s, sd) - w, o = O[j]; return o <= 5.45 ? o : w + (o <= 7.6 ? o : 7.6 + (o - 7.6) * (m - 7.6) / 10.9); };
   for (let i = 0; i < N; i++) { const a = i * L / N, b = (i + 1) * L / N, sides = [], m = new T.Mesh(lodOf([[ribbon(C, a, b, 1.8, () => roadC.map(o => [o, -.02 * Math.abs(o)])), roadC.length]], 3), rm); m.receiveShadow = true; S.add(m);
     for (const sd of [-1, 1]) { const g = ribbon(C, a, b, 2.2, s => { const y = C.at(s).y, D = inRun(ditch, C.wrap(s), sd); return O.map((_, j) => { const o = col(s, sd, j); return [sd * o, D && (j === 2 || j === 3) ? -.65 : D && (j === 1 || j === 4) ? -.10 : H(s, sd * o)[1] - y]; }); }, { flip: sd < 0 }), P = g.attributes.position, rd = g.attributes.rd, n = P.count, kd = new Float32Array(n * 4);
       for (let k = 0; k < n; k++) { const s = C.wrap(rd.getY(k)), W = C.room(s, sd), o = Math.abs(rd.getX(k)) - W, x = P.getX(k), z = P.getZ(k), w = wood(x, z), cut = o > 7.4 ? smooth(.15, .6, nat(x, z) - P.getY(k)) : 0; kd[k * 4] = o > 10.5 && w < .1 ? 1 : 0; kd[k * 4 + 1] = w * smooth(8.5, 14, o) * (1 - cut); kd[k * 4 + 2] = (o < 6.1 && o > 5.2 && inRun(ditch, s, sd)) || (W > .5 && o + W > 5.2 && o < 5.6) ? 1 : 0; kd[k * 4 + 3] = cut; } g.setAttribute('kd', new T.BufferAttribute(kd, 4)); sides.push([g, O.length]); } const q = new T.Mesh(lodOf(sides, 3), lm); q.receiveShadow = true; S.add(q); }
