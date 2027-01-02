@@ -4,8 +4,8 @@
 const raf = () => new Promise(r => requestAnimationFrame(r)), mid = a => a.sort((x, y) => x - y)[a.length >> 1];
 /* go(dt, 쉬게 할 것) = 한 장만큼 달리고 그린다 */
 export async function ride({ go, steps, say, sec = 2.6 }) {
-  const out = []; for (const [name, o, on, off] of steps) {
-    say(`달리며 재는 중 ${out.length + 1} / ${steps.length}`); on?.(); const iv = [], js = []; let l = await raf(), t = 0; while (t < sec) { const n = await raf(), d = Math.min(100, n - l); l = n; t += d / 1000; const a = performance.now(); go(d / 1000, n, o); if (t > .9) { iv.push(d); js.push(performance.now() - a); } } off?.();
+  const out = []; for (const [name, o, on, off, long = sec] of steps) {
+    say(`달리며 재는 중 ${out.length + 1} / ${steps.length}`); on?.(); const iv = [], js = []; let l = await raf(), t = 0; while (t < long) { const n = await raf(), d = Math.min(100, n - l); l = n; t += d / 1000; const a = performance.now(); go(d / 1000, n, o); if (t > (out.length ? .9 : .3)) { iv.push(d); js.push(performance.now() - a); } } off?.();
     const sum = iv.reduce((a, b) => a + b, 0); out.push([name, iv.length / sum * 1000, js.reduce((a, b) => a + b, 0) / js.length]); } return out;
 }
 export async function probe({ renderer, draw, place, spots, size, scale, say }) {
