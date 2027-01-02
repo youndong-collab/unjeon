@@ -3,6 +3,7 @@ import * as T from 'three';
 import { lerp, clamp, smooth, loft, rbox, rrect, merge, at, leather, bumpMap, paint, perlin, tint } from './kit.js';
 import { cockpit, tail, SEAT } from './cockpit.js';
 import { WX } from './wet.js';
+import { WP } from './wipe.js';
 export const MID = .36, EYE = 1.17;       // 세단의 눈높이(땅에서). 경주차는 cockpit.js의 SEAT
 export const WHEEL = { y: -.278, z: -.565, r: .183, lean: -25 * Math.PI / 180 };
 
@@ -120,7 +121,7 @@ export function makeCabin(env, look, race = false) {
     /* ---- 보닛과 와이퍼 ---- */
     { const rows = []; for (let i = 0; i <= 40; i++) { const t = i / 40, z = lerp(-1.24, -2.42, t), row = []; for (let j = 0; j <= 48; j++) { const c = j / 24 - 1, a = Math.abs(c), x = MID + c * lerp(.83, .74, t * t); const crease = .010 * Math.exp(-(((a - .62) / .07) ** 2)) * (1 - t * .5) - .006 * smooth(.62, .3, a); row.push([x, -.243 - .035 * t - .115 * t ** 3.2 - .05 * a ** 3 + crease, z + .12 * a * a * t]); } rows.push(row); } add(loft(rows), M.body); }
     add(loft([0, 1].map(k => Array.from({ length: 31 }, (_, j) => { const c = j / 15 - 1; return [MID + c * .84, -.246 - .02 * c * c + k * .008, lerp(-1.27, -1.15, k) + .11 * c * c]; }))), M.rubber);
-    /* 비가 오면 움직이는 와이퍼(rain.js)가 대신한다 */ if (!WX.rain) for (const [x, l, r] of [[-.06, .58, .035], [.62, .46, .03]]) { const g = new T.Group(); g.position.set(x, -.222, -1.222); g.rotation.set(-.55, 0, r); S.add(g); add(rbox(l, .007, .010, .003), M.rubber, { to: g, cast: false }); add(at(rbox(l * .55, .006, .008, .002), .06, .010, .004, 0, 0, -.03), M.rubber, { to: g, cast: false }); }
+    /* 비가 오면 움직이는 와이퍼(rain.js)가 대신한다 */ if (!WX.rain) for (const w of WP) { /* 자리와 길이는 비 오는 날 움직이는 것과 같다(wipe.js) */ const l = w[3] - w[2], x = MID + w[0] + (w[2] + w[3]) / 2, r = w[4]; const g = new T.Group(); g.position.set(x, -.222, -1.222); g.rotation.set(-.55, 0, r); S.add(g); add(rbox(l, .007, .010, .003), M.rubber, { to: g, cast: false }); const arm = (w[2] + w[3]) / 2; add(at(rbox(.07, .008, .012, .002), 0, .008, .002), M.rubber, { to: g, cast: false }); add(at(rbox(arm, .006, .010, .002), -arm / 2, .006, .006), M.rubber, { to: g, cast: false }); }
 
     /* ---- 뒷거울 틀 ---- */
     add(at(new T.ExtrudeGeometry(rrect(.238, .062, .021), { depth: .010, bevelEnabled: true, bevelSize: .0042, bevelThickness: .0042, bevelSegments: 6, curveSegments: 14 }), 0, 0, -.0147), M.plastic, { to: rv.g });

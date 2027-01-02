@@ -4,13 +4,11 @@ import * as T from 'three';
 import { lerp, clamp, smooth } from './math.js';
 import { MID } from './cabin.js';
 import { WX, DULL } from './wet.js';
+import { WP, SWEEP, LEN, half, angle } from './wipe.js';
 
 /* ---- 앞유리 ---- X = 차 가운데에서 오른쪽으로, V = 유리를 따라 위로(m) */
-const LEN = .9045, half = t => lerp(.87, .76, t), face = (X, V) => { const t = V / LEN, c = X / half(t); return [MID + X, lerp(-.236, .222, t) - .018 * c * c * t, lerp(-1.25, -.47, t) + lerp(.11, .04, t) * c * c]; };
+const face = (X, V) => { const t = V / LEN, c = X / half(t); return [MID + X, lerp(-.236, .222, t) - .018 * c * c * t, lerp(-1.25, -.47, t) + lerp(.11, .04, t) * c * c]; };
 const FACE = `vec3 face(vec2 g){ float t=g.y/${LEN}, c=g.x/mix(.87,.76,t); return vec3(${MID}+g.x,mix(-.236,.222,t)-.018*c*c*t,mix(-1.25,-.47,t)+mix(.11,.04,t)*c*c); }`;
-/* 와이퍼 둘 : [축 X, 축 V, 닦기 시작하는 반지름, 끝, 누운 각, 선 각]. 실제 왼쪽 운전석 차처럼 왼쪽 끝을 축으로 나란히 돈다 */
-const WP = [[-.765, -.035, .095, .715, .035, 1.575], [-.020, -.050, .115, .640, .050, 1.60]];
-const SWEEP = 1.30;                            // 한 번 올라갔다 내려오는 시간(초)
 const N1 = v => (+v).toFixed(4);
 const H3 = 'vec3 h3(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }';
 const glassMat = u => new T.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, uniforms: u, vertexShader: 'attribute vec3 gv; varying vec3 vG; void main(){ vG=gv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -59,9 +57,9 @@ export class Rain {
     const P = [], G = [], I = [], grid = (a, b, f) => { const o = P.length / 3; for (let i = 0; i <= a; i++) for (let j = 0; j <= b; j++) { const [p, g] = f(i / a, j / b); /* 눈에서 보는 방향은 그대로 두고 조금 멀리 민다. 그래야 기둥과 와이퍼와 거울이 물방울을 가린다 */ P.push(...p.map(v => v * 1.10)); G.push(...g); } for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { const k = o + i * (b + 1) + j; I.push(k, k + b + 1, k + 1, k + 1, k + b + 1, k + b + 2); } };
     grid(12, 22, (v, x) => { const V = v * LEN, X = (x * 2 - 1) * half(v); return [face(X, V), [X, V, 0]]; }); /* 문 유리는 앞 기둥 뒤에서 시작한다 */ const PZ = [[-.26, -1.20], [-.10, -.965], [.05, -.735], [.185, -.50], [.25, -.34]], pz = y => { let i = 0; while (i < 3 && y > PZ[i + 1][0]) i++; const [a, p] = PZ[i], [b, q] = PZ[i + 1]; return lerp(p, q, clamp((y - a) / (b - a))); }; grid(8, 10, (v, x) => { const y = lerp(-.245, .20, v), z = lerp(pz(y) + .085, .25, x); return [[lerp(-.525, -.405, v), y, z], [z * .8 + 4, y * 1.05 + .3, 1]]; });
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('gv', new T.Float32BufferAttribute(G, 3)); g.setIndex(I); this.glass = new T.Mesh(g, glassMat(U)); this.glass.frustumCulled = false; this.glass.renderOrder = 4;
-    /* 와이퍼 : 고무 날과 그것을 누르는 팔. [축에서의 거리, 옆, 유리에서 뜬 높이, 몇째] */
-    const Q = [], J = [], bar = (k, r0, r1, n, w, h) => { const o = Q.length / 4; for (let i = 0; i <= n; i++) { const t = i / n, r = lerp(r0, r1, t); for (const [s, z] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) Q.push(r, s * w(t) / 2, h(t)[z], k); } for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) { const a = o + i * 4 + j, b = o + i * 4 + (j + 1) % 4; J.push(a, a + 4, b, b, a + 4, b + 4); } };
-    WP.forEach((w, k) => { bar(k, w[2], w[3], 18, () => .0075, () => [.001, .010]); bar(k, w[2] + .05, w[3] - .05, 12, t => .010 - .004 * Math.abs(t - .5) * 2, t => [.010, .017]); bar(k, -.02, lerp(w[2], w[3], .53), 10, t => lerp(.026, .012, t), t => [lerp(.030, .018, t), lerp(.040, .027, t)]); });
+    /* 와이퍼 : 고무 날, 그것을 누르는 휜 등, 가운데 이음매, 팔. [축에서의 거리, 옆, 유리에서 뜬 높이, 몇째] */
+    const Q = [], J = [], bar = (k, r0, r1, n, w, h, o2 = () => 0) => { const o = Q.length / 4; for (let i = 0; i <= n; i++) { const t = i / n, r = lerp(r0, r1, t); for (const [s, z] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) Q.push(r, s * w(t) / 2 + o2(t), h(t)[z], k); } for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) { const a = o + i * 4 + j, b = o + i * 4 + (j + 1) % 4; J.push(a, a + 4, b, b, a + 4, b + 4); } };
+    WP.forEach((w, k) => { const mid = (w[2] + w[3]) / 2; bar(k, w[2], w[3], 18, () => .006, () => [.001, .010]); bar(k, w[2] + .004, w[3] - .004, 18, t => .0135 - .006 * Math.abs(t - .5) ** 1.5 * 2.8, t => [.009, .016]); bar(k, mid - .035, mid + .035, 2, t => .022 - .006 * Math.abs(t - .5) * 2, t => [.014, .027]); /* 팔은 누웠을 때 날보다 조금 아래로 휘어 나온다 */ bar(k, -.02, mid, 12, t => lerp(.026, .011, t), t => [lerp(.028, .018, t), lerp(.038, .026, t)], t => -.009 * Math.sin(Math.PI * clamp(t))); });
     const h = new T.BufferGeometry(); h.setAttribute('position', new T.Float32BufferAttribute(Q.length / 4 * 3, 3)); h.setAttribute('wv', new T.Float32BufferAttribute(Q, 4)); h.setIndex(J); this.wiper = new T.Mesh(h, wiperMat(U)); this.wiper.frustumCulled = false;
     const q = new T.PlaneGeometry(1, 1), f = new T.InstancedBufferGeometry(); f.index = q.index; f.attributes.position = q.attributes.position; const n = 1000, S = new Float32Array(n * 3); let s = 9; for (let i = 0; i < n * 3; i++) { s = s * 16807 % 2147483647; S[i] = s / 2147483647; } f.setAttribute('iS', new T.InstancedBufferAttribute(S, 3)); f.instanceCount = n; this.fall = new T.Mesh(f, fallMat(U)); this.fall.frustumCulled = false; this.fall.renderOrder = 12; this.fall.layers.set(5);      // 거울에는 그리지 않는다
     { const M = [], g = new T.InstancedBufferGeometry(); for (let i = 0; i < 3; i++) for (let j = 0; j < PUFF; j++) M.push(i, j, 0); g.index = q.index; g.attributes.position = q.attributes.position; g.setAttribute('iM', new T.InstancedBufferAttribute(new Float32Array(M), 3)); g.instanceCount = 3 * PUFF; this.mist = new T.Mesh(g, mistMat(U)); this.mist.frustumCulled = false; this.mist.renderOrder = 11; this.mist.layers.set(5); this.mist.visible = false; }
@@ -70,7 +68,7 @@ export class Rain {
   /* 날의 자리. 빨리 달릴수록 쉬는 시간이 짧다 */
   step(dt, car, w = 1) {
     const U = this.U, v = Math.abs(car.u), go = smooth(3, 24, v); WX.u.uRt.value = (WX.u.uRt.value + dt) % 600; this.cue = 0; const per = U.uW.value.y, t0 = this.t; this.t += dt; if (t0 < SWEEP / 2 && this.t >= SWEEP / 2) this.cue = 2; else if (t0 < SWEEP && this.t >= SWEEP) this.cue = 3;
-    if (this.t >= per) { this.t %= per; this.k = (this.k + 1) % 500; this.cue = 1; U.uW.value.y = SWEEP + lerp(1.15, .12, go); } U.uW.value.x = this.t; U.uW.value.z = this.k; const a = this.t < SWEEP ? (1 - Math.cos(this.t / SWEEP * 6.2831853)) / 2 : 0; U.uA.value.set(lerp(WP[0][4], WP[0][5], a), lerp(WP[1][4], WP[1][5], a));
+    if (this.t >= per) { this.t %= per; this.k = (this.k + 1) % 500; this.cue = 1; U.uW.value.y = SWEEP + lerp(1.15, .12, go); } U.uW.value.x = this.t; U.uW.value.z = this.k; U.uA.value.set(angle(WP[0], this.t), angle(WP[1], this.t));
     U.uGo.value += (go - U.uGo.value) * Math.min(1, dt * 2); U.uFl.value += dt * lerp(-.16, .55, smooth(11, 23, v)); if (Math.abs(U.uFl.value) > 400) U.uFl.value = 0;
     const S = Math.sin(car.psi), K = Math.cos(car.psi), F = [1.3, -8.6, .8], o = U.uOf.value; o.set((o.x + F[0] * dt) % BOX[0], (o.y + F[1] * dt) % BOX[1], (o.z + F[2] * dt) % BOX[2]); U.uVr.value.set(F[0] - S * car.u, F[1], F[2] + K * car.u);
   }
