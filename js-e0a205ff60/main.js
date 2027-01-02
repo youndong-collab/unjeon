@@ -15,6 +15,7 @@ import * as pass from './pass.js';
 import * as circuit from './circuit.js';
 import { MOVE } from './land.js';
 import { Pace } from './pace.js';
+import { probe } from './probe.js';
 import { load, add, day, TOP } from './rank.js';
 import { Grade, MOUNTAIN } from './grade.js';
 import { Traffic } from './traffic.js';
@@ -83,12 +84,16 @@ function mirror(i) {
   renderer.setRenderTarget(m.rt); renderer.clear(); c.matrix.multiplyMatrices(car3.matrixWorld, m.base); c.matrixWorldNeedsUpdate = true; c.layers.set(0); go(i ? 1.2 : 2.9, 4000); renderer.render(world, c);
   renderer.clearDepth(); c.matrix.copy(m.base); c.matrixWorldNeedsUpdate = true; c.layers.set(i ? 3 : 2); go(m.near, 8); renderer.render(cab.scene, c);
 }
-function draw(both) {
-  renderer.info.reset(); renderer.shadowMap.needsUpdate = true; if (both) { mirror(0); mirror(1); } else mirror(frameNo & 1);
-  renderer.setRenderTarget(post.rt); renderer.clear(); renderer.render(world, cam); renderer.clearDepth(); renderer.shadowMap.needsUpdate = true; renderer.render(cab.scene, inner); if (RACE && !Q.has('noblur')) post.move(cam, MOVE.value, car.r / 60, cab.eye); post.end(frameNo++, scale);
+/* 그림자, 가운데 거울, 옆 거울은 한 장에 하나씩 돌아가며 새로 그린다(저마다 초당 20번). 한 장에 몰리지 않아 장마다 걸리는 시간이 고르다.
+   차 안 그림자는 아무것도 보지 않는 눈(blind)으로 따로 먼저 그린다. 큰 화면을 그리는 도중에 끼어들면 휴대폰은 그리던 화면을 통째로 메모리에 내렸다가 다시 올린다 */
+const blind = new T.PerspectiveCamera(1, 1, .01, .02), spot = new T.WebGLRenderTarget(4, 4); blind.position.set(0, 1e5, 0); blind.updateMatrixWorld();
+function draw(both, o = {}) {
+  const turn = frameNo % 3, sh = o.shadow !== false && (both || !turn), map = renderer.shadowMap; renderer.info.reset(); map.needsUpdate = false;
+  if (sh) { map.needsUpdate = true; blind.layers.mask = inner.layers.mask; renderer.setRenderTarget(spot); renderer.render(cab.scene, blind); map.needsUpdate = true; } if (o.mirror !== false) for (const i of [0, 1]) if (both || turn === i + 1) mirror(i);
+  renderer.setRenderTarget(post.rt); if (o.world === false) renderer.clear(); else { renderer.autoClear = true; renderer.render(world, cam); renderer.autoClear = false; } renderer.clearDepth(); if (o.cab !== false) renderer.render(cab.scene, inner); if (o.post === false) { frameNo++; return; } if (RACE && !Q.has('noblur')) post.move(cam, MOVE.value, car.r / 60, cab.eye); post.end(frameNo++, scale);
 }
 /* ---- 달리기 ---- */
-const snd = new Sound(RACE); let mode = 'title', last = 0, acc = 0, tG = 0, tN = 0, held = true, ms = 16.7; const ctl = { wheel: 0, gas: 0, brake: 0 }, pace = new Pace(scale, .5, HILL ? .9 : 1), seen = { n: 0, late: 0 };
+const snd = new Sound(RACE); let mode = 'title', last = 0, acc = 0, tG = 0, tN = 0, held = true, ms = 16.7; const ctl = { wheel: 0, gas: 0, brake: 0 }, pace = new Pace(scale, .5, HILL ? .9 : 1), seen = { n: 0, late: 0, t: 0, k: 0, m: 0, log: [] };
 function sim(dt) {
   if (AUTO) Object.assign(ctl, driver.ctl(dt)); else { readInput(dt); ctl.wheel = wheelOf(input.tilt, car.kmh, [.78, 1, 1.28][input.sens], car.C); ctl.gas = input.gas; ctl.brake = input.brake; if (held) { if (input.used) held = false; else ctl.brake = .5; } }
   move(dt, ctl); if (car.kmh > 1) tDrive += dt;
@@ -98,10 +103,10 @@ function move(dt, c) {
   if (!RACE && Math.abs(car.off) > 6) for (const e of [1.35, -1.35]) { const X = car.x + Math.sin(car.psi) * e, Z = car.z - Math.cos(car.psi) * e; if (Math.sign(car.u) === Math.sign(e) && W.trunk(X, Z, .95)) { car.hit = Math.min(1, Math.abs(car.u) / 12); car.x = px; car.z = pz; car.u *= -.08; car.v = 0; car.r = 0; } }
 }
 function ui() { $('gas').style.setProperty('--p', ctl.gas.toFixed(3)); $('brake').style.setProperty('--p', held ? 0 : ctl.brake.toFixed(3)); const stop = car.kmh < .6 && !held; $('dir').hidden = !stop; $('dir').textContent = car.dir === 'D' ? '후진 R' : '전진 D'; $('back').hidden = !(RACE ? Math.abs(car.off) > 7.6 && car.kmh < 30 && !W.C.lane(car.s, car.off) : Math.abs(car.off) > 7 || ((car.hit > 0 || traffic.crash) && car.kmh < 3)); }
-function adapt(d) { if (d < 90) { seen.n++; if (d > 24) seen.late++; } if (Q.has('scale') || STILL) return; if (pace.step(d)) { scale = pace.scale; KEEP('unjeonSharp-' + which, scale.toFixed(2)); post.size(VW * DPR * scale, VH * DPR * scale); } ms = pace.ms; }
+function adapt(d) { if (d < 90) { const l = d > 24; seen.n++; seen.late += l; seen.m++; seen.k += l; if ((seen.t += d) > 1000) { seen.log.push(seen.k / seen.m); seen.t = seen.k = seen.m = 0; } } if (Q.has('scale') || STILL) return; if (pace.step(d)) { scale = pace.scale; KEEP('unjeonSharp-' + which, scale.toFixed(2)); post.size(VW * DPR * scale, VH * DPR * scale); } ms = pace.ms; }
 const PROF = Q.has('prof') ? (window.PROF = {}) : null, tm = (n, f) => { if (!PROF) return f(); const a = performance.now(); f(); (PROF[n] ??= []).push(performance.now() - a); };
 function loop(t) {
-  requestAnimationFrame(loop); const d = Math.min(100, t - last); last = t; const dt = d / 1000; if (mode === 'pause') { readView(dt); if (Math.abs(input.view - LV) > .02) { level(input.view); draw(false); } return; } if (mode === 'drive') { sim(Math.min(dt, .05)); ui(); adapt(d); } else if (mode === 'ready') { readInput(dt); car.sw += (clamp(wheelOf(input.tilt, 40, 1, car.C), -200, 200) - car.sw) * Math.min(1, dt * 12); }
+  requestAnimationFrame(loop); const d = Math.min(100, t - last); last = t; const dt = d / 1000; if (mode === 'probe') return; if (mode === 'pause') { readView(dt); if (Math.abs(input.view - LV) > .02) { level(input.view); draw(false); } return; } if (mode === 'drive') { sim(Math.min(dt, .05)); ui(); adapt(d); } else if (mode === 'ready') { readInput(dt); car.sw += (clamp(wheelOf(input.tilt, 40, 1, car.C), -200, 200) - car.sw) * Math.min(1, dt * 12); }
   snd.update(car, ctl, dt, mode === 'drive', traffic?.near(car), traffic?.horn); level(mode === 'drive' ? input.view : 0); tm('pose', () => pose(dt)); if (t - tN > (RACE ? 190 : 330)) { tN = t; tG = t - 30; tm('nav', nav); } else if (t - tG > 82) { tG = t; tm('gauge', gauges); } tm('draw', () => draw(false)); if (Q.has('fps')) $('fps').textContent = `${(1000 / ms).toFixed(0)}장 ${Math.round(scale * 100)}% ${renderer.info.render.calls}번 ${(renderer.info.render.triangles / 1000) | 0}k`;
 }
 /* ---- 시작과 쉼 ---- */
@@ -118,6 +123,15 @@ function books() {
 }
 function report(r, g, n) { $('report').innerHTML = `<h3>지난 바퀴${n ? ' · ' + n + '위' : r.ok ? ' · 5위 밖' : ' · 기록 제외'}</h3><strong>${mmss(r.t)}${g ? `<small>운전 ${g.score}점</small>` : ''}</strong>` + (g ? g.items.map(i => `<div>${i.name}<i>${i.how}</i><i class="${i.bad ? 'down' : ''}">${i.pts}/20</i></div>`).join('') + (g.hit ? `<div>부딪힘<i>${g.hit}번</i><i class="down">−${g.hit * 15}</i></div>` : '') : r.c.map((v, i) => `<div>${i + 1}구간<i>${v.toFixed(2)}</i><i class="${r.d ? (r.d[i] < 0 ? 'up' : 'down') : ''}">${r.d ? signed(r.d[i]) : ''}</i></div>`).join('') + (r.slips ? `<div>트랙 이탈<i>${r.slips}번</i></div>` : '')); }
 for (const b of document.querySelectorAll('[data-book]')) b.onclick = () => { books(); document.body.dataset.rank = '1'; }; $('shut').onclick = () => { delete document.body.dataset.rank; }; const mate = () => document.querySelectorAll('[data-rival]').forEach(b => b.classList.toggle('on', (b.dataset.rival === '1') === rivalOn)); for (const b of document.querySelectorAll('[data-rival]')) b.onclick = () => { rivalOn = b.dataset.rival === '1'; KEEP('unjeonRival', b.dataset.rival); mate(); if (!rivalOn) rival.hide(); draw(false); }; mate();
+/* 화면 점검 : 세 자리에서 재고, 가장 무거운 자리에서 하나씩 빼 본다. 끝나면 처음 자리로 */
+$('check').onclick = async () => {
+  show('probe'); const out = $('sheet'), b = $('shutcheck'), f = v => v.toFixed(1), spots = RACE ? [0, 450, 1200] : HILL ? [300, 900, 1300] : [300, 1300, 2400]; b.hidden = true; level(0); await new Promise(r => setTimeout(r, 300));
+  try {
+    const r = await probe({ renderer, world, draw, spots, scale, gauges, nav, place: s => { put(s); pose(0); draw(true); }, size: k => post.size(VW * DPR * k, VH * DPR * k), say: t => { out.textContent = t; } }), S = seen.log, c = g => S.filter(g).length;
+    out.innerHTML = [`${W.name} · 18판 · 화면 주기 ${f(r.beat)}ms · 선명도 ${Math.round(scale * 100)}%`, S.length ? `달린 ${S.length}초 : 매끈 ${c(v => v < .05)} · 가끔 늦음 ${c(v => v >= .05 && v < .4)} · 자주 늦음 ${c(v => v >= .4 && v < .9)} · 반으로 묶임 ${c(v => v >= .9)}` : '아직 달리지 않았습니다',
+      '한 장 : ' + r.at.map(([s, a, j]) => `${s}m ${f(a)}ms(보내기 ${f(j)})`).join(' · '), `${r.hard}m에서 ${f(r.base)}ms, 끝날 때 ${f(r.again)}ms. 하나씩 빼면 줄어드는 시간(ms)`].map(t => `<p>${t}</p>`).join('') + '<ul>' + r.cut.map(([n, v]) => `<li>${n}<b>${f(v)}</b></li>`).join('') + '</ul>';
+  } catch (e) { out.textContent = '점검하지 못했습니다: ' + e.message; } b.hidden = false;
+}; $('shutcheck').onclick = () => { fresh(); pose(0); gauges(); nav(); draw(true); show('ready'); snd.resume(); };
 $('home').onclick = () => { fresh(); show('ready'); snd.resume(); }; /* 나가기 : 첫 화면으로 돌아가 길을 다시 고른다 */ $('leave').onclick = () => { fresh(); books(); show('title'); fit(); }; press('back', () => { const s = car.s; car.reset(s, RACE ? 0 : 1.75); traffic?.sweep(s); held = true; input.used = false; });
 press('dir', () => { if (car.kmh > 2) return; car.dir = car.dir === 'D' ? 'R' : 'D'; gauges(); }); for (const b of document.querySelectorAll('[data-sens]')) b.onclick = () => { input.sens = +b.dataset.sens; try { localStorage.unjeonFeel = input.sens; } catch { } sens(); }; const sens = () => document.querySelectorAll('[data-sens]').forEach(b => b.classList.toggle('on', +b.dataset.sens === input.sens)); try { input.sens = +(localStorage.unjeonFeel ?? 1); localStorage.removeItem('unjeonSens'); /* 예전의 「민감하게」가 지금의 「보통」이다 */ } catch { } sens(); $('mute').onclick = () => { snd.mute(!snd.off); $('mute').textContent = snd.off ? '소리 켜기' : '소리 끄기'; };
 /* 길 고르기 : 다른 길은 새로 지어야 하므로 고른 것을 적어 두고 다시 연다 */
