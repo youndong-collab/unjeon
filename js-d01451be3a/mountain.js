@@ -19,7 +19,7 @@ const mass = (x0, z0) => {
 const folds = (x, z, h) => smooth(4, 40, h) * (7 * fbm(x * .013 + 3, z * .013 + 8, 3) + 2.6 * fbm(x * .04 + 20, z * .04 + 50, 3)) + .5 * fbm(x * .006 + 11, z * .006 + 7, 2);
 export class Pass extends Road {
   constructor() {
-    super(PTS); this.steep = true; this.lot = { s0: this.top - 66, s1: this.top + 4, side: 1, w: 11.5 }; const n = Math.ceil(this.L / 4), cut = [-1, 1].map(sd => Float32Array.from({ length: n }, (_, i) => { const s = i * 4, [x, y, z] = this.pos(s, sd * 11); return this.natural(x, z) - y; }));
+    super(PTS); this.steep = true; this.lot = { s0: this.top - 66, s1: this.top + 4, side: 1, w: 11.5 }; /* 산속은 모두 추월 금지. 골짜기의 마을 앞 곧은 길만 점선이다 */ this.zones = [[4580, this.L - 4580 + 330]]; this.exits = [{ s: this.lot.s0 + 4, lot: true }]; const n = Math.ceil(this.L / 4), cut = [-1, 1].map(sd => Float32Array.from({ length: n }, (_, i) => { const s = i * 4, [x, y, z] = this.pos(s, sd * 11); return this.natural(x, z) - y; }));
     /* 옹벽 : 깎은 높이가 큰 곳에 이어서 세운다. 벽 높이 표 W[쪽][4m마다] */
     this.W = cut.map((c, k) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) { let a = 0; for (let j = -5; j <= 5; j++) a += c[(i + j + n) % n] / 11; const s = i * 4; o[i] = smooth(2.7, 3.5, a) * (fbm(s * .0042 + k * 7, 5.5, 2) > -.06 ? 1 : 0) * clamp(a * .72, 2.2, 3.6); } const q = new Float32Array(n); for (let i = 0; i < n; i++) { let m = 1e9; for (let j = -3; j <= 3; j++) m = Math.min(m, o[(i + j + n) % n]); q[i] = m; } const t = new Float32Array(n); for (let i = 0; i < n; i++) { let a = 0; for (let j = -2; j <= 2; j++) a += q[(i + j + n) % n] / 5; t[i] = a < .5 ? 0 : a; } return t; });
     /* 산 쪽으로는 깎은 비탈이나 벽에, 골짜기 쪽으로는 가드레일에 닿는다 */

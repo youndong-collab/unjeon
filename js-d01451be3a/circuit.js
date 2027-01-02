@@ -15,7 +15,7 @@ export const look = { photo: true, skyGain: 1.0, sunDir: new T.Vector3(Math.sin(
 /* 비 오는 날의 빛으로 바꾼다. 길을 짓기 전에 부른다 */
 export const rainy = () => Object.assign(look, DULL);
 /* 해 질 녘과 밤 : 낮 해의 방향과, 경주차의 센 전조등 */
-export const hours = { az: 128, moon: 18, more: { dusk: { lamp: 430 }, night: { lamp: 1500 }, duskWet: { lamp: 700 }, nightWet: { lamp: 2000 } } };
+export const hours = { az: 128, moon: 18, more: { dusk: { lamp: 430 }, night: { lamp: 1500 }, dawn: { lamp: 400, fog: { rho: .0062, top: 24, soft: 8 } }, dawnWet: { lamp: 600, fog: { rho: .0060, top: 40, soft: 12 } }, duskWet: { lamp: 700 }, nightWet: { lamp: 2000 } } };
 const pause = () => new Promise(r => setTimeout(r)), F = '"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
 /* 얇은 면들을 모아 한 번에 그리기 위한 통 */
 class Bin { constructor() { this.L = []; } box(w, h, d, x, y, z, c, ry = 0, rx = 0) { this.L.push(tint(at(new T.BoxGeometry(w, h, d), x, y, z, rx, ry), ...c)); return this; } add(g, c) { this.L.push(c ? tint(g, ...c) : g); return this; } mesh(mat, { cast = true } = {}) { const m = new T.Mesh(merge(this.L), mat); m.castShadow = cast; m.receiveShadow = true; return m; } }

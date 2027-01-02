@@ -14,6 +14,8 @@ export function natural(x, z) {
 }
 export const hilly = (x, z) => { let h = 0; for (const [a, b, r, H] of HILLS) { const d = ((x - a) ** 2 + (z - b) ** 2) / (r * r); if (d < 9) h += H * Math.exp(-d * 1.1); } return h; };
 
+/* 논으로 들어가는 좁은 길 [자리, 쪽]. 오른쪽 것으로는 앞차가 빠져나가기도 한다 */
+export const LANES = [[268, 1], [455, -1], [1010, 1], [2085, 1], [2320, 1], [2668, -1], [2850, -1], [3060, 1]];
 export class Road {
   constructor(pts = PTS) {
     const n = pts.length, C = pts.map((p, i) => {
@@ -35,7 +37,12 @@ export class Road {
     for (let i = 0; i <= N; i++) { const t = i * ds; while (j < P.length - 2 && P[j + 1][0] < t) j++; const a = P[j], b = P[j + 1], f = clamp((t - a[0]) / (b[0] - a[0] || 1)); let dt = b[3] - a[3]; dt = Math.atan2(Math.sin(dt), Math.cos(dt)); F.set([lerp(a[1], b[1], f), 0, lerp(a[2], b[2], f), a[3] + dt * f, lerp(a[4], b[4], f), 0], i * 6); }
     for (let i = 1; i <= N; i++) { let d = F[i * 6 + 3] - F[i * 6 - 3]; F[i * 6 + 3] = F[i * 6 - 3] + Math.atan2(Math.sin(d), Math.cos(d)); }   // 방향이 끊기지 않게
     this.rise(F, N, ds); for (let i = 0; i <= N; i++) F[i * 6 + 5] = (F[((i + 1) % N) * 6 + 1] - F[((i - 1 + N) % N) * 6 + 1]) / (2 * ds);
+    /* 중앙선이 점선인 곳 [자리, 길이] : 맞은편이 200m 넘게 이어서 보이는 데를 재어 골랐다 */ this.zones = [[236, 504], [1840, 240], [2180, 180], [2670, 280]]; this.exits = LANES.filter(l => l[1] > 0).map(([s]) => ({ s, len: 58, y: (o, d) => o < 4.85 ? this.section(s + d, o) : this.laneY(s, 1, o, d) }));
   }
+  /* 점선이 앞으로 얼마나 남았나(m). 실선이면 0 */
+  left(s) { for (const [a, l] of this.zones) { const d = this.wrap(s - a); if (d < l) return l - d; } return 0; }
+  /* 논길 바닥의 높이. o = 길 가운데에서 옆으로, d = 논길 가운데에서 앞뒤로 */
+  laneY(s, sd, o, d) { const q = this.at(s), x = q.x + Math.cos(q.th) * sd * o + Math.sin(q.th) * d, z = q.z + Math.sin(q.th) * sd * o - Math.cos(q.th) * d, f = this.find(x, z); return Math.max(this.section(f.s, f.off, x, z) + .07, lerp(q.y - .11, natural(x, z) + .30, smooth(5, 14, o))); }
   /* 길 높이 : 땅을 길게 고른 것보다 조금 위 */
   rise(F, N) {
     let y = Float64Array.from({ length: N }, (_, i) => natural(F[i * 6], F[i * 6 + 2])); for (const w of [70, 55, 40, 25]) { const o = new Float64Array(N); let sum = 0; for (let i = -w; i <= w; i++) sum += y[(i + N) % N]; for (let i = 0; i < N; i++) { o[i] = sum / (2 * w + 1); sum += y[(i + w + 1) % N] - y[(i - w + N) % N]; } y = o; }

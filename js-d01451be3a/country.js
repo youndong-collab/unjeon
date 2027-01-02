@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { rng, lerp, clamp, smooth, fbm, loft, merge, at, many, rbox, tint, paint } from './kit.js';
 import { ribbon, ridge, ridgeAt } from './course.js';
-import { Road, CENTER, hilly, natural } from './road.js';
+import { Road, CENTER, LANES, hilly, natural } from './road.js';
 import { hillMat, guard, sign, art, galva, retro } from './ground.js';
 import { roadMat, landMat, Shade } from './land.js';
 import { plantKit, tuftGeo, tuftMat, tuftMesh, carAt, windAt, KINDS } from './plants.js';
@@ -39,8 +39,8 @@ export async function build(renderer, tick = () => { }) {
   /* 그늘 지도 */
   const shade = new Shade(mid, 1500, look.shadeDir ?? look.sunDir); for (let i = 0; i < far0; i++) { const t = trees[i], K = KINDS[t.kind]; shade.add(t.x, t.z, K.h * t.s, K.r * t.s * .9); } shade.done(); tick(); await pause();
   /* ---- 땅 : 길 가까이는 길을 따라가는 띠, 나머지는 바둑판 ---- */
-  const lm = landMat(shade), rm = roadMat(shade), HOME = [[2452, -46, .3, 0], [2466, -62, .1, 1], [2484, -43, -.3, 2], [2496, -68, .5, 0], [2512, -47, .2, 3], [2530, -64, -.2, 1], [2479, -84, .2, 2], [2548, -45, .4, 0], [2440, -74, .2, 1]];
-  const O = [5.05, 5.35, 5.45, 5.95, 6.05, 6.8, 7.6, 8.4, 9.6, 11.2, 13, 15.5, 18.5], roadC = [-5.1, -4.3, -3.5, -1.7, 0, 1.7, 3.5, 4.3, 5.1], N = Math.round(L / 90), lanes = [[268, 1], [455, -1], [1010, 1], [2085, 1], [2320, 1], [2668, -1], [2850, -1], [3060, 1]];       // 논으로 들어가는 길
+  const lm = landMat(shade), rm = roadMat(shade, false, C.zones, C.L), HOME = [[2452, -46, .3, 0], [2466, -62, .1, 1], [2484, -43, -.3, 2], [2496, -68, .5, 0], [2512, -47, .2, 3], [2530, -64, -.2, 1], [2479, -84, .2, 2], [2548, -45, .4, 0], [2440, -74, .2, 1]];
+  const O = [5.05, 5.35, 5.45, 5.95, 6.05, 6.8, 7.6, 8.4, 9.6, 11.2, 13, 15.5, 18.5], roadC = [-5.1, -4.3, -3.5, -1.7, 0, 1.7, 3.5, 4.3, 5.1], N = Math.round(L / 90), lanes = LANES;       // 논으로 들어가는 길
   for (let i = 0; i < N; i++) { const a = i * L / N, b = (i + 1) * L / N, m = new T.Mesh(ribbon(C, a, b, 2.2, () => roadC.map(o => [o, -.02 * Math.abs(o)])), rm); m.receiveShadow = true; S.add(m);
     for (const sd of [-1, 1]) { const g = ribbon(C, a, b, 2.6, s => { const y = C.at(s).y, D = inRun(ditch, C.wrap(s), sd); return O.map((o, j) => [sd * o, (D && (j === 2 || j === 3) ? -.55 - .10 : D && (j === 1 || j === 4) ? -.10 : H(s, sd * o)[1] - y)]); }, { flip: sd < 0 }), n = g.attributes.position.count, kd = new Float32Array(n * 3), P = g.attributes.position, rd = g.attributes.rd; for (let k = 0; k < n; k++) { const o = Math.abs(rd.getX(k)), s = C.wrap(rd.getY(k)), w = woody(P.getX(k), P.getZ(k)); kd[k * 3] = o > 10.5 && w < .1 ? 1 : 0; kd[k * 3 + 1] = w * smooth(11.5, 17, o); kd[k * 3 + 2] = o < 6.1 && o > 5.2 && inRun(ditch, s, sd) ? 1 : 0; } g.setAttribute('kd', new T.BufferAttribute(kd, 3)); const q = new T.Mesh(g, lm); q.receiveShadow = true; S.add(q); } }
   tick(); await pause();
@@ -73,7 +73,7 @@ export async function build(renderer, tick = () => { }) {
   /* 갈매기 표지 : 급한 굽이 바깥쪽에 */
   { const A = [0, 1].map(k => paint(192, 256, (g, w, h) => { g.fillStyle = '#e0aa18'; g.fillRect(0, 0, w, h); if (k) { g.translate(w, 0); g.scale(-1, 1); } g.fillStyle = '#131416'; for (const d of [0]) { g.beginPath(); g.moveTo(38 + d, 34); g.lineTo(92 + d, 34); g.lineTo(158 + d, h / 2); g.lineTo(92 + d, h - 34); g.lineTo(38 + d, h - 34); g.lineTo(104 + d, h / 2); g.fill(); } })); for (const t of C.turns) { if (Math.abs(t.R) > 135) continue; const sd = -Math.sign(t.R); for (let s = t.s0 + 16; s < t.s1 - 8; s += 15) { const o = sign(C, s, sd * 6.25, A[t.R > 0 ? 0 : 1], .45, .60, { y: 1.15, r: .028 }); o.rotation.y -= Math.sign(t.R) * .12; S.add(o); } } }
   /* 논으로 들어가는 시멘트 길 */
-  { const P = [], K = []; for (const [s, sd] of lanes) { const rows = [], q = C.at(s); for (let i = 0; i <= 16; i++) { const o = 4.85 + i * i * .26, w = 1.55 + 1.5 * Math.exp(-(o - 4.85) * .7); rows.push([-w, 0, w].map(d => { const x = q.x + Math.cos(q.th) * sd * o + Math.sin(q.th) * d, z = q.z + Math.sin(q.th) * sd * o - Math.cos(q.th) * d, f = C.find(x, z), yy = Math.max(C.section(f.s, f.off, x, z) + .07, lerp(q.y - .11, natural(x, z) + .30, smooth(5, 14, o))); return [x, yy, z]; })); } const g = loft(rows, { flip: sd < 0 }); g.setAttribute('kd', new T.BufferAttribute(Float32Array.from({ length: g.attributes.position.count * 3 }, (_, i) => i % 3 === 2 ? 1 : 0), 3)); const m = new T.Mesh(g, lm); m.receiveShadow = true; S.add(m); } }
+  { const P = [], K = []; for (const [s, sd] of lanes) { const rows = [], q = C.at(s); for (let i = 0; i <= 16; i++) { const o = 4.85 + i * i * .26, w = 1.55 + 1.5 * Math.exp(-(o - 4.85) * .7); rows.push([-w, 0, w].map(d => { const x = q.x + Math.cos(q.th) * sd * o + Math.sin(q.th) * d, z = q.z + Math.sin(q.th) * sd * o - Math.cos(q.th) * d, yy = C.laneY(s, sd, o, d); return [x, yy, z]; })); } const g = loft(rows, { flip: sd < 0 }); g.setAttribute('kd', new T.BufferAttribute(Float32Array.from({ length: g.attributes.position.count * 3 }, (_, i) => i % 3 === 2 ? 1 : 0), 3)); const m = new T.Mesh(g, lm); m.receiveShadow = true; S.add(m); } }
   /* ---- 전봇대와 전선 ---- */
   poles(S, C, H, { side: s => s < 1450 ? -1 : 1, skip: s => s > 1380 && s < 2040 });
   /* ---- 마을과 비닐하우스 ---- */

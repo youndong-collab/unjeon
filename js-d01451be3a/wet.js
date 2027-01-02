@@ -1,7 +1,7 @@
 /* 날씨. 비 오는 날의 빛(DULL)과 젖은 길의 비침. 맑은 날에는 WX.rain 이 거짓이고 아무것도 그림에 끼어들지 않는다 */
 import * as T from 'three';
 /* ss = 지금 그리는 것이 앞 화면인가(거울이면 0), pv0·pv1 = 바로 앞 장을 4분의 1, 8분의 1로 줄여 둔 그림(post.js 가 번짐을 만들려고 이미 줄여 둔 것) */
-/* dim = 해 질 녘이면 'dusk', 밤이면 'night', 낮이면 빈 값. flat = 또렷한 그림자가 없는 때(비, 해 질 녘, 밤) */
+/* dim = 해 질 녘이면 'dusk', 밤이면 'night', 낮이면 빈 값. 안개 낀 새벽이면 'dawn'. flat = 또렷한 그림자가 없는 때(비, 해 질 녘, 밤) */
 export const WX = { rain: false, dim: '', flat: false, haze: null, mid: null, u: { uSS: { value: 0 }, uPv0: { value: null }, uPv1: { value: null }, uPM: { value: new T.Matrix4() }, uRt: { value: 0 } } };
 /* 구름이 해를 가린 빛. 해의 방향은 거의 머리 위로 두어 나무 바로 밑만 어두워진다 */
 export const DULL = { photo: false, rain: true, sunDir: new T.Vector3(.05, .997, .055).normalize(), sunCol: [.92, .97, 1.03], sunPow: 1.15, skyAmb: [.86, .92, 1.0], amb: 1.25, top: [.46, .50, .55], mid: [.76, .80, .84], cloud: [.30, .66], cloudDark: [.42, .455, .50], cloudLit: [.84, .875, .91], cloudMax: .9, haze: [.64, .675, .715], hazeSun: [.64, .675, .715], punch: [1.16, 1.12], density: .00115, ground: [.085, .088, .070], glare: .02 };
