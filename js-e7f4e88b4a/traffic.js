@@ -2,8 +2,8 @@
 import { clamp, lerp, rng } from './math.js';
 export const SIZE = { sedan: { w: .915, l: 2.38, m: 1480 }, suv: { w: .93, l: 2.32, m: 1680 }, truck: { w: .87, l: 2.56, m: 1950 } };
 export class Traffic {
-  constructor(road, lim, { seed = 5, kinds = ['sedan', 'truck', 'suv'], gap = [13, 32], clear = 300 } = {}) {
-    this.rd = road; this.far = clear; this.r = rng(seed); this.gap = gap; const N = road.n, ds = road.ds, V = this.V = new Float32Array(N); for (let i = 0; i < N; i++) { const s = i * ds; V[i] = Math.min(lim(s) / 3.6 * .97, Math.sqrt(2.3 / Math.max(1e-4, Math.abs(road.at(s).k)))); }
+  constructor(road, lim, { seed = 5, kinds = ['sedan', 'truck', 'suv'], gap = [13, 32], clear = 300, slow = 1 } = {}) {
+    this.rd = road; this.far = clear; this.r = rng(seed); this.gap = gap; const N = road.n, ds = road.ds, V = this.V = new Float32Array(N); for (let i = 0; i < N; i++) { const s = i * ds; V[i] = slow * Math.min(lim(s) / 3.6 * .97, Math.sqrt(2.3 / Math.max(1e-4, Math.abs(road.at(s).k)))); }
     for (let i = 0; i < 2 * N; i++) V[(i + 1) % N] = Math.min(V[(i + 1) % N], Math.sqrt(V[i % N] ** 2 + 2 * 1.3 * ds));     // 굽이 앞에서 미리 줄인다(s가 줄어드는 쪽으로)
     this.cars = kinds.map(kind => ({ kind, ...SIZE[kind], live: false })); this.clear();
   }

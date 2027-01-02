@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { lerp, clamp, smooth, loft, rbox, rrect, merge, at, leather, bumpMap, paint, perlin, tint } from './kit.js';
 import { cockpit, tail, SEAT } from './cockpit.js';
+import { WX } from './wet.js';
 export const MID = .36, EYE = 1.17;       // 세단의 눈높이(땅에서). 경주차는 cockpit.js의 SEAT
 export const WHEEL = { y: -.278, z: -.565, r: .183, lean: -25 * Math.PI / 180 };
 
@@ -119,7 +120,7 @@ export function makeCabin(env, look, race = false) {
     /* ---- 보닛과 와이퍼 ---- */
     { const rows = []; for (let i = 0; i <= 40; i++) { const t = i / 40, z = lerp(-1.24, -2.42, t), row = []; for (let j = 0; j <= 48; j++) { const c = j / 24 - 1, a = Math.abs(c), x = MID + c * lerp(.83, .74, t * t); const crease = .010 * Math.exp(-(((a - .62) / .07) ** 2)) * (1 - t * .5) - .006 * smooth(.62, .3, a); row.push([x, -.243 - .035 * t - .115 * t ** 3.2 - .05 * a ** 3 + crease, z + .12 * a * a * t]); } rows.push(row); } add(loft(rows), M.body); }
     add(loft([0, 1].map(k => Array.from({ length: 31 }, (_, j) => { const c = j / 15 - 1; return [MID + c * .84, -.246 - .02 * c * c + k * .008, lerp(-1.27, -1.15, k) + .11 * c * c]; }))), M.rubber);
-    for (const [x, l, r] of [[-.06, .58, .035], [.62, .46, .03]]) { const g = new T.Group(); g.position.set(x, -.222, -1.222); g.rotation.set(-.55, 0, r); S.add(g); add(rbox(l, .007, .010, .003), M.rubber, { to: g, cast: false }); add(at(rbox(l * .55, .006, .008, .002), .06, .010, .004, 0, 0, -.03), M.rubber, { to: g, cast: false }); }
+    /* 비가 오면 움직이는 와이퍼(rain.js)가 대신한다 */ if (!WX.rain) for (const [x, l, r] of [[-.06, .58, .035], [.62, .46, .03]]) { const g = new T.Group(); g.position.set(x, -.222, -1.222); g.rotation.set(-.55, 0, r); S.add(g); add(rbox(l, .007, .010, .003), M.rubber, { to: g, cast: false }); add(at(rbox(l * .55, .006, .008, .002), .06, .010, .004, 0, 0, -.03), M.rubber, { to: g, cast: false }); }
 
     /* ---- 뒷거울 틀 ---- */
     add(at(new T.ExtrudeGeometry(rrect(.238, .062, .021), { depth: .010, bevelEnabled: true, bevelSize: .0042, bevelThickness: .0042, bevelSegments: 6, curveSegments: 14 }), 0, 0, -.0147), M.plastic, { to: rv.g });
@@ -159,7 +160,7 @@ export function makeCabin(env, look, race = false) {
       }` }); const o = add(g, m, { cast: false, recv: false }); o.renderOrder = 5; }
 
   /* ---- 햇빛 : 지붕과 차 옆이 가린 나머지만 들어온다 ---- */
-  const sun = new T.DirectionalLight(new T.Color(...look.sunCol), look.sunPow); sun.position.copy(look.sunDir).multiplyScalar(4).add(new T.Vector3(MID, -.2, -.6)); sun.target.position.set(MID, -.2, -.6); sun.castShadow = true;
+  const sun = new T.DirectionalLight(new T.Color(...look.sunCol), look.sunPow); sun.position.copy(look.sunDir).multiplyScalar(4).add(new T.Vector3(MID, -.2, -.6)); sun.target.position.set(MID, -.2, -.6); sun.castShadow = !WX.rain;
   Object.assign(sun.shadow.camera, { left: -1.3, right: 1.3, top: 1.3, bottom: -1.3, near: .5, far: 8 }); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0008; sun.shadow.normalBias = .004; sun.shadow.radius = 3; sun.layers.enableAll(); S.add(sun, sun.target);
   const ghost = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); const roof = new T.Mesh(new T.BoxGeometry(1.5, .03, 2.1), ghost); roof.position.set(MID, .285, .60); roof.castShadow = true; S.add(roof);
   for (const s of [-1, 1]) { const b = new T.Mesh(new T.BoxGeometry(.03, .6, .12), ghost); b.position.set(MID + s * .76, 0, .25); b.castShadow = true; S.add(b); }

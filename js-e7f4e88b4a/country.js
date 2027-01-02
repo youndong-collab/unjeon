@@ -7,9 +7,12 @@ import { hillMat, guard, sign, art, galva } from './ground.js';
 import { roadMat, landMat, Shade } from './land.js';
 import { plantKit, tuftGeo, tuftMat, tuftMesh, carAt, windAt, KINDS } from './plants.js';
 import { PH } from './photo.js';
+import { DULL } from './wet.js';
 import { poles, village } from './village.js';
 const EL = 37.98 * Math.PI / 180, AZ = 57 * Math.PI / 180;
 export const look = { photo: true, skyGain: 1.0, sunDir: new T.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), -Math.cos(AZ) * Math.cos(EL)), sunCol: [1, .925, .80], sunPow: 8.4, skyAmb: [.80, .90, 1.05], amb: 2.1, haze: [.56, .635, .735], hazeSun: [1.30, 1.27, 1.16], punch: [1.24, 1.36], density: .00027, ground: [.20, .17, .09], body: 0x26323f, glare: .05 };
+/* 비 오는 날의 빛으로 바꾼다. 길을 짓기 전에 부른다 */
+export const rainy = () => Object.assign(look, DULL);
 const pause = () => new Promise(r => setTimeout(r));
 /* 차도를 벗어난 곳이 산비탈인지(0~1) */
 const woody = (x, z) => smooth(1.5, 5, hilly(x, z));
