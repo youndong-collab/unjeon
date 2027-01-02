@@ -38,9 +38,16 @@ export const roadMat = sh => inject(new T.MeshStandardMaterial({ roughness: .9, 
   col=mix(col,vec3(.56,.33,.052)*(.72+.34*gr),y2*wear*.94); col=mix(col,vec3(.56,.555,.53)*(.72+.34*gr),wh*wear*.94); diffuseColor.rgb=col;`,
   fr: 'roughnessFactor=mix(.90,.74,tr*.8+oil*.3)-.12*(y2+wh)*wear-.26*tar*(1.-dust); roughnessFactor=clamp(roughnessFactor+.10*(1.-gr),.42,.97);',
   fn: '{ vec3 up=normal; vec3 dx=normalize(dFdx(vViewPosition)), tx=normalize(cross(vec3(viewMatrix[1].xyz),up)+1e-4); tx=normalize(tx-up*dot(tx,up)); vec3 ty=cross(up,tx); vec2 q=(gTs.gb*2.-1.)*gNr*.55; normal=normalize(up+tx*q.x+ty*q.y); }' }, 'road2');
-/* kd = (논, 숲바닥, 콘크리트) */
-export const landMat = sh => inject(new T.MeshLambertMaterial({ side: 2 }), sh, { tex: { uG: PH.grass, uD: PH.dry, uL: PH.leaf }, vp: 'attribute vec3 kd; varying vec3 vKd;', vm: 'vKd=kd;', fp: `varying vec3 vKd; ${LINE}`, fm: `
-  vec2 p=vW.xz; vec4 a=texture2D(uN,p*.0091), b=texture2D(uN,p*.071), c=texture2D(uN,p*.61); float D=length(vViewPosition), fr=smoothstep(18.,110.,D);
+/* 깎은 바위 : 비스듬한 켜와 갈라진 금, 틈에 낀 흙과 이끼. 기울기(nR)로 울퉁불퉁한 결도 만든다 */
+const ROCK = `nR=vec2(0.); wR=0.; float rw0=max(vKd.w,1.-smoothstep(.60,.74,gn.y)); float sx=smoothstep(.4,.6,abs(gn.x)/(abs(gn.x)+abs(gn.z)+.001)), wy=vW.y+.16*(vW.x+vW.z); vec2 wa=vec2(vW.x,wy), wb=vec2(vW.z,wy), ax=dFdx(wa), ay=dFdy(wa), bx=dFdx(wb), by=dFdy(wb);
+  if(rw0>.06){      // 바위인 곳에서만 셈한다. 갈래 안이라 무늬의 기울기는 밖에서 구해 넘긴다
+#define RK(m) (sx<.02?textureGrad(uN,wa*m,ax*m,ay*m):sx>.98?textureGrad(uN,wb*m,bx*m,by*m):mix(textureGrad(uN,wa*m,ax*m,ay*m),textureGrad(uN,wb*m,bx*m,by*m),sx))
+  vec4 k1=RK(vec2(.030,.060)), k2=RK(vec2(.085,.21)), k3=RK(vec2(.34,.62)); float fd=1.-smoothstep(16.,80.,D), ly=wy*.42+1.5*(k1.r-.5)+.45*(k2.g-.5), st=abs(fract(ly)-.5)*2., cr=abs(k2.r-.5+.30*(k1.g-.5)), c2=abs(k1.b-.5+.22*(k2.b-.5)); nR=vec2(k2.g-.5+.55*(k3.g-.5),k2.b-.5+.55*(k3.b-.5)+.5*(smoothstep(.72,.95,st)-.3)); wR=smoothstep(.35,.65,rw0+.5*(k2.g-.5))*fd;
+  vec3 rk=mix(vec3(.190,.172,.146),vec3(.285,.255,.205),smoothstep(.3,.7,k1.r+.3*(k2.b-.5)))*(.62+.42*k2.g+.26*k3.b); rk=mix(rk,vec3(.225,.150,.090)*(.7+.5*k2.b),smoothstep(.56,.80,k1.b*.7+k2.a*.0+k2.r*.3)*.6); rk*=1.-.34*(1.-smoothstep(.0,.026,cr))*fd-.24*(1.-smoothstep(.0,.05,c2))-.40*smoothstep(.80,1.,st)*(.4+k2.b); vec3 ms=mix(grass*.70,wood*.95,k2.r); rk=mix(rk,ms,smoothstep(.46,.72,gn.y*.75+.5*(k2.r-.5)+.45*(k1.g-.5))*.92); col=mix(col,rk,smoothstep(.35,.65,rw0+.5*(k2.g-.5))); }`;
+const ROCKN = '{ vec3 up=normalize(viewMatrix[1].xyz), tx=normalize(cross(up,normal)+1e-4), ty=cross(normal,tx); normal=normalize(normal+(tx*nR.x+ty*nR.y)*1.5*wR); }';
+/* kd = (논, 숲바닥, 콘크리트). rock이면 넷째 값이 깎인 바위(산길) */
+export const landMat = (sh, rock = false) => inject(new T.MeshLambertMaterial({ side: 2 }), sh, { tex: { uG: PH.grass, uD: PH.dry, uL: PH.leaf }, vp: rock ? 'attribute vec4 kd; varying vec4 vKd;' : 'attribute vec3 kd; varying vec3 vKd;', vm: 'vKd=kd;', fp: `varying ${rock ? 'vec4 vKd; vec2 nR; float wR; ' : 'vec3 vKd; '}${LINE}`, fm: `
+  vec2 p=vW.xz; vec4 a=texture2D(uN,p*.0091), b=texture2D(uN,p*.071)${rock ? '; vec3 gn=normalize((vec4(vNormal,0.)*viewMatrix).xyz); if(gn.y+.16*(b.r-.5)<.80) p=vec2(abs(gn.x)>abs(gn.z)?vW.z:vW.x,vW.y*1.15); vec4 ' : ', '}c=texture2D(uN,p*.61); float D=length(vViewPosition), fr=smoothstep(18.,110.,D);
   vec3 g1=texture2D(uG,p*.37).rgb, g2=texture2D(uG,p.yx*.083+.4).rgb, d1=texture2D(uD,p*.43).rgb, d2=texture2D(uD,p.yx*.071+.2).rgb;
   vec3 gs=mix(g1,g2,.35+.45*fr)*vec3(.52,.86,.60), ds=mix(d1,d2,.35+.45*fr)*vec3(.50,.47,.36); vec3 grass=mix(gs,ds,smoothstep(.38,.72,a.r*.55+b.r*.3+c.r*.15))*(.62+.5*b.g+.3*c.g);
   vec2 q=mat2(.966,-.259,.259,.966)*p, S=vec2(31.,88.), ce=floor(q/S), f=fract(q/S)*S; float h=hs(ce), fq=max(length(dFdx(q)),length(dFdy(q))), bd=min(min(f.x,S.x-f.x),min(f.y,S.y-f.y))+.6*(c.r-.5);
@@ -48,4 +55,4 @@ export const landMat = sh => inject(new T.MeshLambertMaterial({ side: 2 }), sh, 
   vec3 pad=mix(grass*.92,rice,smoothstep(.55-fq*.8,.95+fq*.8,bd)); pad*=1.-.50*ln(bd,.85,.20,max(fq,.02))*(1.-smoothstep(60.,190.,D));
   vec3 l1=texture2D(uL,p*.31).rgb, l2=texture2D(uL,p.yx*.067).rgb; vec3 wood=mix(l1,l2,.3+.5*fr)*vec3(.255,.285,.25)*(.5+.6*b.g); wood=mix(wood,grass*.55,smoothstep(.30,.74,b.r*.6+a.g*.4+.3*(c.r-.5))*.8);
   vec3 conc=vec3(.31,.30,.275)*(.62+.35*b.g+.35*c.b+.25*(texture2D(uN,p*.9).a-.5)*(1.-smoothstep(4.,40.,D)));
-  vec3 col=mix(grass,wood,vKd.y); col=mix(col,pad,smoothstep(.45,.55,vKd.x+.12*(c.g-.5))); col=mix(col,conc,smoothstep(.45,.55,vKd.z)); diffuseColor.rgb=col;` }, 'land2');
+  vec3 col=mix(grass,wood,vKd.y); col=mix(col,pad,smoothstep(.45,.55,vKd.x+.12*(c.g-.5))); col=mix(col,conc,smoothstep(.45,.55,vKd.z)); ${rock ? ROCK : ''} diffuseColor.rgb=col;`, fn: rock ? ROCKN : '' }, rock ? 'land2r' : 'land2');

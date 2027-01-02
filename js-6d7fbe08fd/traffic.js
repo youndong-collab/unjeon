@@ -1,9 +1,9 @@
-/* 국도에서 마주 오는 차. 맞은편 차로(off -1.75)를 s가 줄어드는 쪽으로 달린다. 그림 없이 셈만 한다 */
+/* 국도와 산길에서 마주 오는 차. 맞은편 차로(off -1.75)를 s가 줄어드는 쪽으로 달린다. 그림 없이 셈만 한다 */
 import { clamp, lerp, rng } from './math.js';
 export const SIZE = { sedan: { w: .915, l: 2.38, m: 1480 }, suv: { w: .93, l: 2.32, m: 1680 }, truck: { w: .87, l: 2.56, m: 1950 } };
 export class Traffic {
-  constructor(road, lim, { seed = 5, kinds = ['sedan', 'truck', 'suv'], gap = [13, 32] } = {}) {
-    this.rd = road; this.r = rng(seed); this.gap = gap; const N = road.n, ds = road.ds, V = this.V = new Float32Array(N); for (let i = 0; i < N; i++) { const s = i * ds; V[i] = Math.min(lim(s) / 3.6 * .97, Math.sqrt(2.3 / Math.max(1e-4, Math.abs(road.at(s).k)))); }
+  constructor(road, lim, { seed = 5, kinds = ['sedan', 'truck', 'suv'], gap = [13, 32], clear = 300 } = {}) {
+    this.rd = road; this.far = clear; this.r = rng(seed); this.gap = gap; const N = road.n, ds = road.ds, V = this.V = new Float32Array(N); for (let i = 0; i < N; i++) { const s = i * ds; V[i] = Math.min(lim(s) / 3.6 * .97, Math.sqrt(2.3 / Math.max(1e-4, Math.abs(road.at(s).k)))); }
     for (let i = 0; i < 2 * N; i++) V[(i + 1) % N] = Math.min(V[(i + 1) % N], Math.sqrt(V[i % N] ** 2 + 2 * 1.3 * ds));     // 굽이 앞에서 미리 줄인다(s가 줄어드는 쪽으로)
     this.cars = kinds.map(kind => ({ kind, ...SIZE[kind], live: false })); this.clear();
   }
@@ -14,7 +14,7 @@ export class Traffic {
   put(c, s) { Object.assign(c, { live: true, s: this.rd.wrap(s), off: -1.75, home: -1.75 - .18 * this.r(), k: lerp(.90, 1.06, this.r()), hit: false, vx: 0, vz: 0, spin: 0, yaw: 0, beep: 0, tone: this.r(), paint: this.r() }); c.u = this.pace(c.s) * c.k; this.pose(c); return c; }
   pace(s) { const i = s / this.rd.ds, a = Math.floor(i), n = this.rd.n; return lerp(this.V[a % n], this.V[(a + 1) % n], i - a); }
   pose(c) { const q = this.rd.at(c.s), y = this.rd.section(c.s, c.off); c.x = q.x + Math.cos(q.th) * c.off; c.z = q.z + Math.sin(q.th) * c.off; c.y = y; c.psi = q.th + Math.PI; c.pitch = -Math.atan(q.g); c.roll = -.02; }
-  spawn(car) { const free = this.cars.filter(c => !c.live); if (!free.length) return false; const s = this.rd.wrap(car.s + 620 + 120 * this.r()), [x, , z] = this.rd.pos(s, -1.75); if (Math.hypot(x - car.x, z - car.z) < 300) return false; if (this.cars.some(c => c.live && Math.abs(this.ahead(s, c.s)) < 120)) return false; this.put(free[this.r() * free.length | 0], s); return true; }
+  spawn(car) { const free = this.cars.filter(c => !c.live); if (!free.length) return false; const s = this.rd.wrap(car.s + 620 + 120 * this.r()), [x, , z] = this.rd.pos(s, -1.75); if (Math.hypot(x - car.x, z - car.z) < this.far) return false; if (this.cars.some(c => c.live && Math.abs(this.ahead(s, c.s)) < 120)) return false; this.put(free[this.r() * free.length | 0], s); return true; }
   /* car = 내 차. 이번에 세게 부딪혔으면 true */
   step(dt, car) {
     this.horn = Math.max(0, this.horn - dt); if ((this.wait -= dt) <= 0) this.wait = this.spawn(car) ? lerp(this.gap[0], this.gap[1], this.r()) : 1; let bang = false;
