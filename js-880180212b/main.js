@@ -33,7 +33,7 @@ const SB = 50, SM = 2048, sun = new T.DirectionalLight(new T.Color(...L.sunCol),
 { const g = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), o = new T.Group(); for (const [w, h, d, y, z] of [[1.84, .62, 4.5, .62, 0], [1.5, .5, 2.5, 1.18, .35]]) { const b = new T.Mesh(new T.BoxGeometry(w, h, d), g); b.position.set(0, y, z); b.castShadow = true; o.add(b); } world.add(o); W.body = o; }
 const post = new Post(renderer, num('ms', 4)), cam = new T.PerspectiveCamera(40, 2, .5, 6000), inner = new T.PerspectiveCamera(40, 2, .05, 20), car3 = new T.Object3D(), M4 = new T.Matrix4(); cam.matrixAutoUpdate = false;
 /* 가로 시야각을 먼저 정하고, 지평선을 화면 가운데보다 조금 위에 둔다(기둥이 기울어 보이지 않게 렌즈를 밀어서) */
-const HFOV = num('fov', 84), SKYLINE = num('sky', .405); let VW = 874, VH = 402, LV = num('tilt', 0), scale = num('scale', STILL ? 1 : .74), DPR = 1;
+const HFOV = num('fov', 84), SKYLINE = num('sky', .405); let VW = 874, VH = 402, LV = num('tilt', 0), scale = num('scale', STILL ? 1 : clamp(+(KEEP('unjeonSharp-' + which) ?? (HILL ? .66 : .74)) || .74, .5, .9)), DPR = 1;
 function fit(lock) { [VW, VH] = layout(stage, lock === true); DPR = Math.min(devicePixelRatio, num('dpr', 3)); renderer.setPixelRatio(DPR); renderer.setSize(VW, VH, false); const tx = Math.tan(HFOV * Math.PI / 360), H = 2 * tx * VH / VW; for (const c of [cam, inner]) { const n = c.near; c.projectionMatrix.makePerspective(-tx * n, tx * n, H * SKYLINE * n, -H * (1 - SKYLINE) * n, n, c.far); c.userData.P = c.projectionMatrix.clone(); } level(LV); post.size(VW * DPR * scale, VH * DPR * scale); }
 /* 휴대폰을 돌린 만큼 그림을 화면 한가운데를 축으로 반대로 돌린다. 보닛과 지평선이 늘 수평으로 보인다. a = 오른쪽으로 돌린 각(도) */
 function level(a) { LV = a; const c = Math.cos(a * D2R), s = Math.sin(a * D2R), k = VW / VH; for (const o of [cam, inner]) { o.projectionMatrix.set(c, -s / k, 0, 0, s * k, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1).multiply(o.userData.P); o.projectionMatrixInverse.copy(o.projectionMatrix).invert(); } }
@@ -88,7 +88,7 @@ function draw(both) {
   renderer.setRenderTarget(post.rt); renderer.clear(); renderer.render(world, cam); renderer.clearDepth(); renderer.shadowMap.needsUpdate = true; renderer.render(cab.scene, inner); if (RACE && !Q.has('noblur')) post.move(cam, MOVE.value, car.r / 60, cab.eye); post.end(frameNo++, scale);
 }
 /* ---- 달리기 ---- */
-const snd = new Sound(RACE); let mode = 'title', last = 0, acc = 0, tG = 0, tN = 0, held = true, ms = 16.7; const ctl = { wheel: 0, gas: 0, brake: 0 }, pace = new Pace(scale);
+const snd = new Sound(RACE); let mode = 'title', last = 0, acc = 0, tG = 0, tN = 0, held = true, ms = 16.7; const ctl = { wheel: 0, gas: 0, brake: 0 }, pace = new Pace(scale, .5, HILL ? .9 : 1), seen = { n: 0, late: 0 };
 function sim(dt) {
   if (AUTO) Object.assign(ctl, driver.ctl(dt)); else { readInput(dt); ctl.wheel = wheelOf(input.tilt, car.kmh, [.78, 1, 1.28][input.sens], car.C); ctl.gas = input.gas; ctl.brake = input.brake; if (held) { if (input.used) held = false; else ctl.brake = .5; } }
   move(dt, ctl); if (car.kmh > 1) tDrive += dt;
@@ -98,7 +98,7 @@ function move(dt, c) {
   if (!RACE && Math.abs(car.off) > 6) for (const e of [1.35, -1.35]) { const X = car.x + Math.sin(car.psi) * e, Z = car.z - Math.cos(car.psi) * e; if (Math.sign(car.u) === Math.sign(e) && W.trunk(X, Z, .95)) { car.hit = Math.min(1, Math.abs(car.u) / 12); car.x = px; car.z = pz; car.u *= -.08; car.v = 0; car.r = 0; } }
 }
 function ui() { $('gas').style.setProperty('--p', ctl.gas.toFixed(3)); $('brake').style.setProperty('--p', held ? 0 : ctl.brake.toFixed(3)); const stop = car.kmh < .6 && !held; $('dir').hidden = !stop; $('dir').textContent = car.dir === 'D' ? '후진 R' : '전진 D'; $('back').hidden = !(RACE ? Math.abs(car.off) > 7.6 && car.kmh < 30 && !W.C.lane(car.s, car.off) : Math.abs(car.off) > 7 || ((car.hit > 0 || traffic.crash) && car.kmh < 3)); }
-function adapt(d) { if (Q.has('scale') || STILL) return; if (pace.step(d)) { scale = pace.scale; post.size(VW * DPR * scale, VH * DPR * scale); } ms = pace.ms; }
+function adapt(d) { if (d < 90) { seen.n++; if (d > 24) seen.late++; } if (Q.has('scale') || STILL) return; if (pace.step(d)) { scale = pace.scale; KEEP('unjeonSharp-' + which, scale.toFixed(2)); post.size(VW * DPR * scale, VH * DPR * scale); } ms = pace.ms; }
 const PROF = Q.has('prof') ? (window.PROF = {}) : null, tm = (n, f) => { if (!PROF) return f(); const a = performance.now(); f(); (PROF[n] ??= []).push(performance.now() - a); };
 function loop(t) {
   requestAnimationFrame(loop); const d = Math.min(100, t - last); last = t; const dt = d / 1000; if (mode === 'pause') { readView(dt); if (Math.abs(input.view - LV) > .02) { level(input.view); draw(false); } return; } if (mode === 'drive') { sim(Math.min(dt, .05)); ui(); adapt(d); } else if (mode === 'ready') { readInput(dt); car.sw += (clamp(wheelOf(input.tilt, 40, 1, car.C), -200, 200) - car.sw) * Math.min(1, dt * 12); }
@@ -109,7 +109,7 @@ const show = m => { mode = m; input.hold = m === 'drive' || m === 'pause'; docum
 async function start() { snd.start(); snd.resume(); $('go').disabled = true; await startTilt(); $('go').disabled = false; fit(); document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => { }); try { wake = await navigator.wakeLock?.request('screen'); } catch { } $('why').textContent = input.why ? input.why + '. 화면 가운데를 좌우로 밀어 핸들을 돌립니다.' : ''; show('ready'); }
 function drive() { fit(); center(); fit(true); releaseAll(); last = performance.now(); pace.n = 0; show('drive'); snd.resume(); }
 $('go').onclick = start; $('set').onclick = drive; const press = (i, f) => $(i).addEventListener('pointerup', e => { e.preventDefault(); f(); });      // 다른 손가락이 페달을 밟고 있어도 눌린다
-press('stop', () => { releaseAll(); show('pause'); snd.pause(); }); $('resume').onclick = () => { releaseAll(); pace.n = 0; show('drive'); snd.resume(); }; $('recenter').onclick = () => { show('ready'); snd.resume(); }; const fresh = () => { car.reset(...START); car.odo = 0; laps.stop(); laps.n = 0; grade?.stop(); traffic?.clear(); note = null; noteT = 0; tDrive = 0; held = true; input.used = false; };
+press('stop', () => { releaseAll(); show('pause'); snd.pause(); $('flow').textContent = seen.n > 300 ? `화면 늦은 장 ${(seen.late / seen.n * 100).toFixed(1)}% · 선명도 ${Math.round(scale * 100)}%` : ''; }); $('resume').onclick = () => { releaseAll(); pace.n = 0; show('drive'); snd.resume(); }; $('recenter').onclick = () => { show('ready'); snd.resume(); }; const fresh = () => { car.reset(...START); car.odo = 0; laps.stop(); laps.n = 0; grade?.stop(); traffic?.clear(); note = null; noteT = 0; tDrive = 0; held = true; input.used = false; };
 /* ---- 순위표와 지난 바퀴 ---- */
 function books() {
   $('rival-note').textContent = laps.best ? '' : '한 바퀴를 마치면 나타납니다'; if (!SAVES) $('rank-note').textContent = '이 창에서는 기록을 저장할 수 없어 닫으면 사라집니다. 비공개 창이 아닌 곳에서 열어 주세요.';
