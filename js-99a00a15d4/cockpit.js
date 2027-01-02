@@ -32,7 +32,7 @@ const rotary = (x, y, z, c, a = 0, r = .0108) => [tint(at(new T.CylinderGeometry
 
 export function cockpit({ S, M, add, std, cv, curve, sweep, pillar, col, wheel, rv, look, MID }) {
   materials(M, std, look); const X = (s, x) => MID + s * (MID - x), bolts = [];
-  const bow = x => .025 * ((x - MID) / .84) ** 2, glow = (t, w, h, v0, v1, k) => { const g = new T.PlaneGeometry(w, h), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setY(i, 1 - (u.getY(i) > .5 ? v0 : v1)); return new T.Mesh(g, new T.MeshBasicMaterial({ map: t, transparent: true, blending: T.AdditiveBlending, toneMapped: false, color: new T.Color(k, k, k) })); };
+  const bow = x => .025 * ((x - MID) / .84) ** 2, glow = (t, w, h, v0, v1, k) => { const g = new T.PlaneGeometry(w, h), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setY(i, 1 - (u.getY(i) > .5 ? v0 : v1)); return new T.Mesh(g, new T.MeshBasicMaterial({ map: t, transparent: true, blending: T.AdditiveBlending, toneMapped: false, color: new T.Color(k, k, k).multiplyScalar(look.panel ?? 1) })); };
   const print = (w, h, px, py, draw) => { const t = paint(px, py, g => { g.textAlign = 'center'; g.textBaseline = 'middle'; draw(g); }), m = new T.Mesh(new T.PlaneGeometry(w, h), std(0xffffff, .7, { map: t, transparent: true, depthWrite: false })); m.receiveShadow = true; return m; };
 
   /* ---- 대시보드 : 빛을 먹는 검은 천을 입힌 낮은 덮개와 탄소섬유 앞판 ---- */

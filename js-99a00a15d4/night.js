@@ -7,6 +7,8 @@ import { PH } from './photo.js';
 import { AIR } from './sky.js';
 import { WX } from './wet.js';
 const D = Math.PI / 180, dir = (az, el) => new T.Vector3(Math.sin(az * D) * Math.cos(el * D), Math.sin(el * D), -Math.cos(az * D) * Math.cos(el * D)), UP = new T.Vector3(.05, .997, .055).normalize(), v3 = a => `vec3(${a.map(v => (+v).toFixed(5)).join(',')})`;
+/* 빛만 더하고 투명도는 그대로 둔다. 그림의 투명도는 바깥(1)과 차 안(0)을 가르는 표라서, 여기에 더하면 서킷의 속도 번짐이 그 자리를 까맣게 칠한다 */
+const GLOW = { transparent: true, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, depthWrite: false };
 /* ---- 때마다의 빛 ---- 해는 아침 10시 20분에 AZ 57도에 있었으므로 지는 쪽은 197도, 달이 뜨는 쪽은 그 맞은편이다.
    lamp = 내 전조등, pool = 가로등, panel = 계기판 밝기, dome = 차 안에 도는 빛, env = 하늘빛이 바깥을 비추는 몫 */
 const LOOKS = {
@@ -17,10 +19,11 @@ const LOOKS = {
 };
 export const CLOCK = { day: [10, 20], dusk: [18, 38], night: [21, 40] }, TEMP = { day: [17, 13], dusk: [18, 14], night: [12, 11] };
 /* 길을 짓기 전에 부른다. 비 오는 날의 빛으로 바꾼 뒤라면 그 위에 덧씌운다 */
-export function setHour(look, when) { WX.dim = when; WX.flat = true; Object.assign(look, LOOKS[when + (WX.rain ? 'Wet' : '')], { shadeDir: UP }); if (WX.rain) { WX.haze = look.haze; WX.mid = look.mid; } return look; }
+/* az = 그 길의 낮(10시 20분) 해가 있던 방향(도). 해는 거기서 140도 더 돌아간 쪽으로 지고, 달은 292도 쪽에 뜬다(moon = 그 높이). more = 그 길에서만 다른 값 */
+export function setHour(look, when, { az = 57, moon = 13.6, more = {} } = {}) { WX.dim = when; WX.flat = true; const k = when + (WX.rain ? 'Wet' : ''); Object.assign(look, LOOKS[k], LOOKS[k].sky ? { sunDir: when === 'dusk' ? dir(az + 140, 3.2) : dir(az + 292, moon) } : {}, { shadeDir: UP }, more[k]); if (WX.rain) { WX.haze = look.haze; WX.mid = look.mid; } return look; }
 
 /* ---- 재질이 읽는 값 ---- 낱낱의 재질이 값을 베껴 가도 같은 배열을 가리키므로, 여기만 고치면 모두에 닿는다 */
-const F = n => new Float32Array(n), U = { uLC: { value: F(16) }, uLO: { value: F(16) }, uLW: { value: F(16) }, uLK: { value: F(4) }, uLT: { value: F(3) }, uPa: { value: F(3) }, uBm: { value: null }, uPl: { value: null } };
+const F = n => new Float32Array(n), U = { uLC: { value: F(16) }, uLO: { value: F(16) }, uLW: { value: F(16) }, uLK: { value: F(4) }, uLT: { value: F(3) }, uPa: { value: F(3) }, uPc: { value: F(4) }, uBm: { value: null }, uPl: { value: null } };
 /* 배광. 가로 = 옆으로 기운 정도(-1.4~1.4), 세로 = 위아래(-.62~.24), 모두 1m 앞에서의 거리. R 하향등, G 상향등이 더하는 몫, B 뒷등.
    하향등은 위가 칼로 자른 듯 어둡고, 오른쪽(갓길)만 15도로 들려 표지와 사람을 비춘다. 마주 오는 차의 눈은 이 선 위에 있다 */
 export const BEAM = { w: 256, h: 256, x: 1.4, y0: -.62, y1: .24 };
@@ -34,14 +37,14 @@ function beamTex() {
   const t = new T.DataTexture(d, w, h, T.RGBAFormat, T.HalfFloatType); t.magFilter = t.minFilter = T.LinearFilter; t.needsUpdate = true; return t;
 }
 /* q = 등에서 본 자리(오른쪽, 위, 앞). 거친 아스팔트와 풀은 비스듬히 비춰도 빛이 온 쪽(운전자)으로 꽤 되돌아온다. 그 몫이 gLm, 표지와 유도봉의 반사지처럼 그대로 되쏘는 몫이 gRt */
-const GLSL = `uniform mat4 uLC,uLO,uLW; uniform vec4 uLK; uniform vec3 uLT,uPa; uniform sampler2D uBm,uPl; float gRt=0.,gLm=.38;
+const GLSL = `uniform mat4 uLC,uLO,uLW; uniform vec4 uLK; uniform vec3 uLT,uPa; uniform vec4 uPc; uniform sampler2D uBm,uPl; float gRt=0.,gLm=.38;
   vec3 bmTap(vec3 q){ if(q.z<.08) return vec3(0.); vec2 t=q.xy/q.z; return texture2D(uBm,vec2(t.x*${(.5 / BEAM.x).toFixed(5)}+.5,(t.y-(${BEAM.y0.toFixed(3)}))*${(1 / (BEAM.y1 - BEAM.y0)).toFixed(5)})).rgb/(dot(q,q)+.4); }
   const vec3 WHT=vec3(1.,.975,.925), SOD=vec3(1.,.735,.43);
   /* 되비치는 빛 = 이것 x 바탕색. P = 눈에서 본 자리, N = 면의 방향 */
   vec3 lampOn(vec3 P, vec3 N){ vec3 sum=vec3(0.);
     if(uLK.x>0.){ vec3 q=(uLC*vec4(P,1.)).xyz; float d2=dot(q,q); if(q.z>.0&&d2<160000.){ vec3 a=bmTap(q+vec3(.67,0.,0.))+bmTap(q-vec3(.67,0.,0.)); float e=(a.r+a.g*uLK.y)*uLK.x, c=dot(mat3(uLC)*N,-q)*inversesqrt(d2); e*=mix(gLm,1.,max(c,0.))*smoothstep(-.22,.02,c)+gRt*smoothstep(-.1,.4,c); sum+=WHT*e; } }
     if(uLK.z>0.){ vec3 q=(uLO*vec4(P,1.)).xyz; float d2=dot(q,q); if(q.z>.0&&d2<40000.){ vec3 a=bmTap(q); float c=dot(mat3(uLO)*N,-q)*inversesqrt(d2); sum+=uLT*uLK.z*mix(a.r,a.b,uLK.w)*(.26+.74*max(c,0.))*smoothstep(-.1,.05,c); } }
-    vec3 w=(uLW*vec4(P,1.)).xyz; vec2 m=(w.xz-uPa.xy)/uPa.z+.5; float p=texture2D(uPl,m).r; if(p>.004){ float ny=dot(N,vec3(uLW[0][1],uLW[1][1],uLW[2][1])); sum+=SOD*8.5*p*p*(.34+.66*max(ny,0.)); }
+    vec3 w=(uLW*vec4(P,1.)).xyz; vec2 m=(w.xz-uPa.xy)/uPa.z+.5; float p=texture2D(uPl,m).r; if(p>.004){ float ny=dot(N,vec3(uLW[0][1],uLW[1][1],uLW[2][1])); sum+=uPc.rgb*p*p*mix(uPc.w,1.,max(ny,0.)); }
     return sum/(1.+.10*dot(sum,vec3(.3333))); }`;
 export const LAMP = { glsl: '', u: U, flip: P => P };
 /* 안개를 바꿔 끼운 뒤(setAir)에 부른다 */
@@ -81,7 +84,7 @@ export function hourSky(L) {
 function stars(L, k = 1) {
   const r = rng(77), P = [], A = [], m = L.sunDir; for (let i = 0; i < 2200; i++) { const y = r() ** .9 * .98 + .02, a = r() * 6.2832, q = Math.sqrt(1 - y * y), x = Math.cos(a) * q, z = Math.sin(a) * q, near = Math.acos(clamp(x * m.x + y * m.y + z * m.z)) / D; const b = (r() ** 6 * 1.7 + .10) * smooth(2, 26, near) * smooth(.03, .24, y) * k; if (b < .012) continue; P.push(x * 40, y * 40, z * 40); A.push(b, r()); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('sb', new T.Float32BufferAttribute(A, 2));
-  const o = new T.Points(g, new T.ShaderMaterial({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false, uniforms: { uR: { value: 1 } }, vertexShader: 'attribute vec2 sb; uniform float uR; varying vec3 vC; void main(){ vec4 p=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); p.z=p.w*.99999; gl_Position=p; gl_PointSize=uR*(1.9+1.3*sqrt(sb.x)); vC=mix(vec3(1.,.86,.70),vec3(.78,.88,1.10),sb.y)*sb.x; }',
+  const o = new T.Points(g, new T.ShaderMaterial({ ...GLOW, fog: false, uniforms: { uR: { value: 1 } }, vertexShader: 'attribute vec2 sb; uniform float uR; varying vec3 vC; void main(){ vec4 p=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); p.z=p.w*.99999; gl_Position=p; gl_PointSize=uR*(1.9+1.3*sqrt(sb.x)); vC=mix(vec3(1.,.86,.70),vec3(.78,.88,1.10),sb.y)*sb.x; }',
     fragmentShader: `varying vec3 vC; void main(){ vec2 q=gl_PointCoord*2.-1.; float a=max(0.,1.-dot(q,q)); gl_FragColor=vec4(vC*a*a*.62,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -89,25 +92,37 @@ function stars(L, k = 1) {
 }
 
 /* ---- 가로등과 창의 불빛 ---- posts = [[s, 옆]], 땅에 고이는 빛은 길 둘레를 내려다본 그림 한 장에 적어 둔다 */
-export function street(S, C, H, { mid, size, posts, glow = [] }) {
+export function street(S, C, H, { mid, size, posts, glow = [], bulbs = [] }) {
   const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }), k = N / size, X = x => (x - mid[0] + size / 2) * k, Z = z => (z - mid[1] + size / 2) * k; g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'lighter';
   const spot = (x, z, R, p) => { const q = g.createRadialGradient(X(x), Z(z), 0, X(x), Z(z), R * k); for (let i = 0; i <= 10; i++) { const u = i / 10, d = u * R / 6.2, I = p / (1 + d * d) ** 1.9 * (1 - smooth(.72, 1, u)); q.addColorStop(u, `rgba(255,255,255,${Math.sqrt(Math.max(0, I)).toFixed(4)})`); } g.fillStyle = q; g.beginPath(); g.arc(X(x), Z(z), R * k, 0, 7); g.fill(); };
   const arm = [], head = [], lit = [], lamps = [];
-  for (const [s, sd] of posts) { const o = sd * 8.1, [x, y, z] = H(s, o), q = C.at(s), rx = -Math.cos(q.th) * sd, rz = -Math.sin(q.th) * sd, ry = Math.atan2(-rz, rx), y0 = y + 6.55, lx = x + rx * 1.62, lz = z + rz * 1.62; arm.push(at(at(new T.CylinderGeometry(.027, .030, 1.5, 8), .75, .13, 0, 0, 0, Math.PI / 2 + .17), x, y0, z, 0, ry)); head.push(at(at(new T.BoxGeometry(.52, .085, .22), 1.62, .26, 0, 0, 0, .10), x, y0, z, 0, ry)); lit.push(at(at(new T.BoxGeometry(.38, .02, .16), 1.62, .212, 0, 0, 0, .10), x, y0, z, 0, ry)); lamps.push({ x: lx, y: y0 + .18, z: lz }); spot(lx, lz, 24, .85); }
-  for (const [x, z, R, p] of glow) spot(x, z, R, p);
-  const d = g.getImageData(0, 0, N, N).data, a = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) a[i] = d[i * 4]; const t = new T.DataTexture(a, N, N, T.RedFormat); t.magFilter = t.minFilter = T.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; U.uPl.value = t; U.uPa.value.set([mid[0], mid[1], size]);
+  for (const [s, sd, own] of posts) { const o = sd * (own ?? 8.1), [x, y, z] = H(s, o), q = C.at(s), rx = -Math.cos(q.th) * sd, rz = -Math.sin(q.th) * sd, ry = Math.atan2(-rz, rx), y0 = y + 6.55, lx = x + rx * 1.62, lz = z + rz * 1.62; if (own) arm.push(at(new T.CylinderGeometry(.055, .085, 6.9, 10), x, y + 3.35, z)); arm.push(at(at(new T.CylinderGeometry(.027, .030, 1.5, 8), .75, .13, 0, 0, 0, Math.PI / 2 + .17), x, y0, z, 0, ry)); head.push(at(at(new T.BoxGeometry(.52, .085, .22), 1.62, .26, 0, 0, 0, .10), x, y0, z, 0, ry)); lit.push(at(at(new T.BoxGeometry(.38, .02, .16), 1.62, .212, 0, 0, 0, .10), x, y0, z, 0, ry)); lamps.push({ x: lx, y: y0 + .18, z: lz }); spot(lx, lz, 24, .85); }
+  for (const [x, z, R, p] of glow) spot(x, z, R, p); for (const [x, y, z] of bulbs) { lit.push(at(new T.BoxGeometry(.5, .05, .12), x, y, z)); lamps.push({ x, y: y - .06, z, w: .34, far: 300 }); }
+  pools(g, N, mid, size); U.uPc.value.set([8.5, 6.2475, 3.655, .34]);
   const gm = new T.MeshStandardMaterial({ color: 0x6c7072, roughness: .6, metalness: .3 }); S.add(new T.Mesh(merge(arm), gm), new T.Mesh(merge(head), gm), new T.Mesh(merge(lit), new T.MeshBasicMaterial({ color: new T.Color(9, 6.9, 4.3) }))); return lamps;
+}
+
+/* 그린 그림을 땅에 고인 빛의 지도로 삼는다. 셈할 때 쓰도록 표도 돌려준다 */
+function pools(g, N, mid, size) { const d = g.getImageData(0, 0, N, N).data, a = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) a[i] = d[i * 4]; const t = new T.DataTexture(a, N, N, T.RedFormat); t.magFilter = t.minFilter = T.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; U.uPl.value = t; U.uPa.value.set([mid[0], mid[1], size]); return a; }
+/* 서킷의 조명탑 : 24m 높이에서 트랙 쪽으로 눕혀 비춘다. masts = [등의 x, y, z, 비추는 쪽 dx, dz], spots = 지붕과 피트의 등이 땅에 만드는 밝은 자리 [x, z, 반지름, 세기], lit = 켜진 등의 모양 */
+export function flood(S, masts, { mid, size, spots = [], lit = [], lamps = [] }) {
+  const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }), k = N / size; g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'lighter';
+  const blob = (x, z, a, rx, rz, p) => { g.save(); g.translate((x - mid[0] + size / 2) * k, (z - mid[1] + size / 2) * k); g.rotate(a); g.scale(rx * k, rz * k); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); for (let i = 0; i <= 12; i++) { const u = i / 12, I = p * (1 - smooth(.10, 1, u)) ** 1.7; q.addColorStop(u, `rgba(255,255,255,${Math.sqrt(Math.max(0, I)).toFixed(4)})`); } g.fillStyle = q; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); };
+  for (const [x, y, z, dx, dz] of masts) { blob(x + dx * 30, z + dz * 30, Math.atan2(dz, dx), 47, 88, .62); lamps.push({ x: x + dx * .3, y, z: z + dz * .3, dx, dz, c: [2.3, 2.45, 2.5], w: 1.5, k: .55, soft: 2600, far: 9000 }); } for (const [x, z, R, p] of spots) blob(x, z, 0, R, R, p);
+  const a = pools(g, N, mid, size), at2 = (x, z) => { const i = Math.round((x - mid[0] + size / 2) * k), j = Math.round((z - mid[1] + size / 2) * k); return i < 0 || j < 0 || i >= N || j >= N ? 0 : (a[j * N + i] / 255) ** 2; }; U.uPc.value.set([8.2, 8.8, 9.0, .52]);
+  S.add(new T.Mesh(merge(lit), new T.MeshBasicMaterial({ color: new T.Color(8.5, 9.1, 9.4) }))); return { lamps, glowAt: at2 };
 }
 
 /* ---- 불빛의 번짐과 등의 자리 ---- */
 const HEAD = { sedan: [.66, .665, -2.28, [1, .965, .90]], suv: [.70, .79, -2.22, [1, .97, .92]], truck: [.63, .79, -2.50, [1, .80, .52]] }, TAIL = { sedan: [.66, .83, 2.34], suv: [.70, .94, 2.28], truck: [.64, .65, 2.56] };
 export class Lights {
-  constructor(W, L, traffic, { far = true } = {}) {
-    this.W = W; this.L = L; this.tr = traffic; this.hb = 0; this.on = 1; this.flash = 0; this.from = new T.Vector3(0, 0, -1); this.see = traffic ? traffic.cars.map(() => 0) : []; this.want = this.see.slice(); this.k = 0; this.wet = WX.rain; const G = this.group = new T.Group(), posts = W.lamps ?? [], n = this.n = this.see.length * 4 + posts.length, q = new T.PlaneGeometry(2, 2), g = new T.InstancedBufferGeometry(); this.posts = posts;
+  /* full = 경주차. 등을 모두 켜고 달린다 */
+  constructor(W, L, traffic, { far = true, full = false } = {}) {
+    this.full = full;     this.W = W; this.L = L; this.tr = traffic; this.hb = 0; this.on = 1; this.flash = 0; this.from = new T.Vector3(0, 0, -1); this.see = traffic ? traffic.cars.map(() => 0) : []; this.want = this.see.slice(); this.k = 0; this.wet = WX.rain; const G = this.group = new T.Group(), posts = W.lamps ?? [], n = this.n = this.see.length * 4 + posts.length, q = new T.PlaneGeometry(2, 2), g = new T.InstancedBufferGeometry(); this.posts = posts;
     g.index = q.index; g.attributes.position = q.attributes.position; this.A = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4); this.B = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4); for (const a of [this.A, this.B]) a.setUsage(T.DynamicDrawUsage); g.setAttribute('iP', this.A); g.setAttribute('iC', this.B); g.instanceCount = n;
-    posts.forEach((p, i) => { const k = this.see.length * 4 + i; this.A.setXYZW(k, p.x, p.y, p.z, 1); this.B.setXYZW(k, 1.5 * (L.pool ?? 1), 1.08 * (L.pool ?? 1), .62 * (L.pool ?? 1), .62); });
+    posts.forEach((p, i) => { const k = this.see.length * 4 + i, [r, g, b] = p.c ?? [1.5, 1.08, .62], m = (L.pool ?? 1) * (p.w < .5 ? .5 : 1); this.A.setXYZW(k, p.x, p.y, p.z, 1); this.B.setXYZW(k, r * m, g * m, b * m, p.w ?? .62); });
     /* iP.w : 눈 쪽으로 당겨 그리는 정도(가로등 1, 차 .5 = 길바닥이 번짐의 아래쪽을 자르지 않게). iC.w : 번지는 크기 */
-    const m = new T.ShaderMaterial({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false, uniforms: {}, vertexShader: `attribute vec4 iP,iC; varying vec2 vQ; varying vec3 vC; varying vec2 vK; void main(){ vec4 p=viewMatrix*vec4(iP.xyz,1.); float D=max(-p.z,.01), R=(.42+D*.021)*iC.w; if(D<1.2||iC.r+iC.g+iC.b<.003){ gl_Position=vec4(2.,2.,2.,1.); return; } vec4 c=projectionMatrix*vec4(p.xy+position.xy*R,p.z,1.), b=projectionMatrix*vec4(p.xyz*(iP.w>.9?1.-min(.02,.6/D):iP.w),1.); c.z=b.z/b.w*c.w; gl_Position=c; vQ=position.xy; /* 눈부신 가운데의 크기와, 눈과 유리에서 번진 테의 세기 */ vK=vec2((.062+D*.00135)/R,.20*pow(min(1.,55./D),.55)); vC=iC.rgb*exp(-D*${(L.density * .9).toFixed(6)}); }`,
+    const m = new T.ShaderMaterial({ ...GLOW, fog: false, uniforms: {}, vertexShader: `attribute vec4 iP,iC; varying vec2 vQ; varying vec3 vC; varying vec2 vK; void main(){ vec4 p=viewMatrix*vec4(iP.xyz,1.); float D=max(-p.z,.01), R=(.42+D*.021)*iC.w; if(D<1.2||iC.r+iC.g+iC.b<.003){ gl_Position=vec4(2.,2.,2.,1.); return; } vec4 c=projectionMatrix*vec4(p.xy+position.xy*R,p.z,1.), b=projectionMatrix*vec4(p.xyz*(iP.w>.9?1.-min(.02,.6/D):iP.w),1.); c.z=b.z/b.w*c.w; gl_Position=c; vQ=position.xy; /* 눈부신 가운데의 크기와, 눈과 유리에서 번진 테의 세기 */ vK=vec2((.062+D*.00135)/R,.20*pow(min(1.,55./D),.55)); vC=iC.rgb*exp(-D*${(L.density * .9).toFixed(6)}); }`,
       fragmentShader: `varying vec2 vQ,vK; varying vec3 vC; void main(){ float l=dot(vQ,vQ); if(l>1.) discard; float r=sqrt(l), c=l/(vK.x*vK.x), h=1.-r; gl_FragColor=vec4(vC*(9.*exp(-c)+.8*exp(-c*.16)+vK.y*h*h*h/(1.+26.*l)),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -115,8 +130,8 @@ export class Lights {
     if (far) G.add(this.town(WX.dim === 'night' ? 1 : .55));
   }
   /* 산자락에 드문드문 보이는 먼 집들의 불빛 */
-  town(k) { const r = rng(31), P = [], A = [], m = this.W.mid ?? [0, 0]; for (let i = 0; i < 46; i++) { const c = [[2.0, 610], [2.35, 690], [3.9, 640], [5.3, 660], [.55, 640]][i % 5], a = c[0] + (r() - .5) * .22, R = c[1] + (r() - .5) * 90; P.push(m[0] + Math.sin(a) * R, 3 + r() * 9, m[1] - Math.cos(a) * R); A.push((.25 + .75 * r() * r()) * k, r() < .28 ? 1 : 0); }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('sb', new T.Float32BufferAttribute(A, 2)); this.dots = new T.Points(g, new T.ShaderMaterial({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false, uniforms: { uR: { value: 1 } }, vertexShader: 'attribute vec2 sb; uniform float uR; varying vec3 vC; void main(){ vec4 p=viewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=uR*2.6; vC=mix(vec3(1.,.70,.38),vec3(.85,.95,1.),sb.y)*sb.x*exp(p.z*.0006); }',
+  town(k) { const r = rng(31), P = [], A = [], m = this.W.mid ?? [0, 0], own = this.W.town; /* 산길과 서킷은 집이 있을 만한 자리를 길이 정해 준다 */ if (own) for (const [x, y, z] of own) { P.push(x, y, z); A.push((.25 + .75 * r() * r()) * k, r() < .28 ? 1 : 0); } else for (let i = 0; i < 46; i++) { const c = [[2.0, 610], [2.35, 690], [3.9, 640], [5.3, 660], [.55, 640]][i % 5], a = c[0] + (r() - .5) * .22, R = c[1] + (r() - .5) * 90; P.push(m[0] + Math.sin(a) * R, 3 + r() * 9, m[1] - Math.cos(a) * R); A.push((.25 + .75 * r() * r()) * k, r() < .28 ? 1 : 0); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('sb', new T.Float32BufferAttribute(A, 2)); this.dots = new T.Points(g, new T.ShaderMaterial({ ...GLOW, fog: false, uniforms: { uR: { value: 1 } }, vertexShader: 'attribute vec2 sb; uniform float uR; varying vec3 vC; void main(){ vec4 p=viewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=uR*2.6; vC=mix(vec3(1.,.70,.38),vec3(.85,.95,1.),sb.y)*sb.x*exp(p.z*.0006); }',
       fragmentShader: `varying vec3 vC; void main(){ vec2 q=gl_PointCoord*2.-1.; float a=max(0.,1.-dot(q,q)); gl_FragColor=vec4(vC*a*a*.95,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -131,16 +146,16 @@ export class Lights {
       /* 하향등은 정면에서도 눈높이로는 조금만 온다. 비껴 보면 더 어둡다. 길이 굽이치면 밝은 곳이 눈을 스친다 */
       const h = face > 0 ? on * (.62 * Math.exp(-((ang / 9) ** 2)) + .30 * Math.exp(-((ang / 34) ** 2)) + .05) * (c.hit ? .7 : 1) : 0, t = face < 0 ? on * (.5 + .5 * Math.exp(-((ang / 40) ** 2))) * .20 : 0;
       for (const s of [0, 1]) { const q = s ? 1 : -1, a = i * 4 + s, b = i * 4 + 2 + s; A.setXYZW(a, (c.x ?? 0) + f[0] * -hz + r[0] * hx * q, (c.y ?? 0) + hy, (c.z ?? 0) + f[1] * -hz + r[1] * hx * q, .5); B.setXYZW(a, col[0] * h, col[1] * h, col[2] * h, 1); A.setXYZW(b, (c.x ?? 0) - f[0] * tz + r[0] * tx * q, (c.y ?? 0) + ty, (c.z ?? 0) - f[1] * tz + r[1] * tx * q, .5); B.setXYZW(b, 1.1 * t, .05 * t, .03 * t, .5); }
-      if (!c.live) return; if (on > .2 && face > .2) near = Math.min(near, d); if (face > -.5 && d < bd) { bd = d; best = { c, f, r, hz, hy, col, d, face, h }; } });
+      if (!c.live) return; if (on > .2 && face > .2 && -(dx * Math.sin(car.psi) - dz * Math.cos(car.psi)) > d * .6) near = Math.min(near, d); if (face > -.5 && d < bd) { bd = d; best = { c, f, r, hz, hy, col, d, face, h }; } });
     A.needsUpdate = B.needsUpdate = true;
     /* 상향등 자동 : 어두운 길에서 시속 35km를 넘으면 켜지고, 마주 오는 차가 보이거나 마을에 들면 내려간다 */
-    const ok = WX.dim === 'night' && !this.wet && car.kmh > (this.hi ? 25 : 35) && near > 420 && !(this.W.lit?.(car.s)); this.calm = ok ? (this.calm ?? 9) + dt : 0; /* 한번 내려가면 1.5초는 기다린다. 나무 사이로 보였다 말았다 하는 차에 껌벅이지 않게 */ const hi = ok && (all || this.calm > 1.5); this.hi = hi; this.hb = all ? +hi : clamp(this.hb + (hi ? dt * 2.6 : -dt * 7), 0, 1);
+    const ok = WX.dim === 'night' && !this.wet && car.kmh > (this.hi ? 25 : 35) && near > 420 && !(this.W.lit?.(car.s)); this.calm = ok ? (this.calm ?? 9) + dt : 0; /* 한번 내려가면 1.5초는 기다린다. 나무 사이로 보였다 말았다 하는 차에 껌벅이지 않게 */ const hi = ok && (all || this.calm > 1.5); this.hi = hi; if (this.full) this.hb = 1; else this.hb = all ? +hi : clamp(this.hb + (hi ? dt * 2.6 : -dt * 7), 0, 1);
     /* 등에서 본 자리로 바꾸는 표 : 세상 → (오른쪽, 위, 앞) */
     const S = Math.sin(car.psi), K = Math.cos(car.psi), y = car.yG + car.heave + .665; this.mine = frame(car.x + S * 2.2, y, car.z - K * 2.2, car.psi, car.pG + car.pitch * .9, car.rG + car.roll * .9); this.back = frame(car.x - S * 2.25, y + .15, car.z + K * 2.25, car.psi + Math.PI, -car.pG, 0); this.stop = car.brk > .04 ? 1 : 0;
     if (best) { const { c, f, hz, hy, col, d } = best; this.his = frame(c.x - f[0] * hz, c.y + hy, c.z - f[1] * hz, c.psi, c.pitch ?? 0, 0); this.hisK = 2 * L.lamp * (1 - smooth(150, 200, d)) * (c.hit ? .7 : 1); this.hisC = col; } else this.hisK = 0;
     /* 맞은편 불빛이 차 안을 훑고 지나간다 */
     let fl = 0, lum = 0; const from = (X, Y, Z, k) => { const v = this.vec ??= new T.Vector3(); v.set(X - eye.x, Y - eye.y, Z - eye.z).normalize(); const g = k * smooth(-.15, .45, v.x * S - v.z * K) * (1 - smooth(.55, .86, v.y)); /* 앞유리로 드는 빛만. 지붕 위로 넘어가면 사라진다 */ if (g > fl) { fl = g; this.from.copy(v); } return g; };
-    for (const p of this.posts) { const d2 = (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2; if (d2 < 2500) from(p.x, p.y, p.z, .30 * (L.pool ?? 1) * 120 / (d2 + 120) * (1 - smooth(1200, 2500, d2))); }
+    this.posts.forEach((p, i) => { const X = p.x - eye.x, Z = p.z - eye.z, d2 = X * X + Z * Z, far = p.far ?? 2500, soft = p.soft ?? 120; let see = 1; if (p.dx !== undefined) { /* 조명탑은 비추는 쪽에서만 눈부시다 */ see = smooth(-.25, .55, -(X * p.dx + Z * p.dz) / Math.sqrt(d2 + 1)); const m = (.10 + .90 * see) * (L.pool ?? 1), k = this.see.length * 4 + i; B.setXYZW(k, p.c[0] * m, p.c[1] * m, p.c[2] * m, p.w); } if (d2 < far) from(p.x, p.y, p.z, see * (p.k ?? .30) * (L.pool ?? 1) * soft / (d2 + soft) * (1 - smooth(far * .48, far, d2))); });
     if (best && best.face > 0) { const { c, d, h, f, hz, hy } = best; lum = from(c.x - f[0] * hz, c.y + hy, c.z - f[1] * hz, h * 150 / (d * d + 60)); } this.flash = fl; this.glare = lum;
   }
   /* 그리는 눈마다 : 표를 그 눈에 맞춘다. 거울에서는 내 앞등이 닿지 않고, 내 뒷등이 길을 붉게 비춘다 */
