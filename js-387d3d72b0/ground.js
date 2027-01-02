@@ -1,6 +1,9 @@
 /* 아스팔트와 땅의 재질, 가드레일·표지판 같은 길가 물건 */
 import * as T from 'three';
 import { rng, noiseMap, paint, loft, merge, at, many, lerp } from './kit.js';
+import { WX } from './wet.js';
+/* 전조등을 온 쪽으로 되쏘는 반사지. 밤에만 쓰인다 */
+export const retro = (m, k) => { if (WX.dim) m.defines = { ...m.defines, RETRO: k.toFixed(2) }; return m; };
 const inject = (m, { vp = '', vm = '', fp, fm, fr = '' }, key) => { m.onBeforeCompile = sh => { sh.uniforms.uN = { value: noiseMap() };
   sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; ${vp}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n vW=(modelMatrix*vec4(transformed,1.)).xyz; ${vm}`);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; uniform sampler2D uN; ${fp}`).replace('#include <map_fragment>', fm).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${fr}`); }; m.customProgramCacheKey = () => key; return m; };
@@ -40,7 +43,7 @@ export function guard(C, s0, s1, off, { tiers = 1, gap = 4, y = 0, ends = [1, 1]
   const L = []; for (let s = s0 + 3; s < s1 - 2; s += gap) { const [x, yy, z] = C.pos(s, off - sgn * .09, y + .3 + (tiers - 1) * .17); L.push({ x, y: yy, z, ry: -C.at(s).th }); } const post = new T.CylinderGeometry(.057, .057, .95 + (tiers - 1) * .34, 10); G.add(many(post, m, L)); return G;
 }
 export function sign(C, s, off, map, w, h, { y = 2.1, posts = 1, round = false, tri = false, r = .03 } = {}) {
-  const G = new T.Group(), m = galva(), g = round ? new T.CircleGeometry(w / 2, 40) : new T.PlaneGeometry(w, h); const face = new T.Mesh(g, new T.MeshStandardMaterial({ map, roughness: .5, alphaTest: tri ? .5 : 0, envMapIntensity: .8 })), back = new T.Mesh(g.clone().rotateY(Math.PI), Object.assign(m.clone(), tri ? { alphaMap: null } : {})); face.position.set(0, y + h / 2, .05); back.position.set(0, y + h / 2, .035); face.castShadow = true; G.add(face); if (!tri) G.add(back);
+  const G = new T.Group(), m = galva(), g = round ? new T.CircleGeometry(w / 2, 40) : new T.PlaneGeometry(w, h); const face = new T.Mesh(g, retro(new T.MeshStandardMaterial({ map, roughness: .5, alphaTest: tri ? .5 : 0, envMapIntensity: .8 }), 11)), back = new T.Mesh(g.clone().rotateY(Math.PI), Object.assign(m.clone(), tri ? { alphaMap: null } : {})); face.position.set(0, y + h / 2, .05); back.position.set(0, y + h / 2, .035); face.castShadow = true; G.add(face); if (!tri) G.add(back);
   for (let i = 0; i < posts; i++) { const p = new T.Mesh(new T.CylinderGeometry(r * (posts > 1 ? 1.6 : 1), r * (posts > 1 ? 1.6 : 1), y + h, 12), m); p.position.set(posts > 1 ? lerp(-w * .32, w * .32, i / (posts - 1)) : 0, (y + h) / 2 - .1, -.02); p.castShadow = true; G.add(p); }
   const [x, yy, z] = C.pos(s, off); G.position.set(x, yy, z); G.rotation.y = -C.at(s).th - .05; return G;
 }

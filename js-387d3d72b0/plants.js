@@ -3,6 +3,8 @@ import * as T from 'three';
 import { rng, lerp, clamp, paint, merge, at, tint } from './kit.js';
 import { AIR } from './sky.js';
 import { PH, cutMap, IGN } from './photo.js';
+import { WX } from './wet.js';
+import { LAMP } from './night.js';
 
 /* kind : 둥근 나무 / 소나무 / 은행나무 / 덤불. tip = 가지 그림의 크기(m), shape = 가지가 놓이는 자리 */
 export const KINDS = {
@@ -33,7 +35,7 @@ function build(name, seed) {
 export const NEAR = 64;                          // 이 거리(m)까지 입체
 const uCar = { value: new T.Vector3(0, -999, 0) }, uT = { value: 0 }; export const windAt = uT, carAt = uCar;
 export function plantKit(renderer, look, { near: NR = NEAR } = {}) {
-  const kit = {}, glow = `vec3(${look.sunCol.map(v => v.toFixed(3))})`, sd = look.sunDir, VIEWS = 4, N = 256;
+  const kit = {}, LIT = look.amb * .75 + look.sunPow * .45, glow = `vec3(${look.sunCol.map(v => v.toFixed(3))})`, sd = look.sunDir, VIEWS = 4, N = 256;
   NAMES.forEach((n, i) => {
     const K = KINDS[n], mk = (m, leaf) => { m.onBeforeCompile = sh => { sh.uniforms.uT = uT; sh.uniforms.uFade = m.userData.fade;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFd,vTr; uniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -57,9 +59,9 @@ export function plantKit(renderer, look, { near: NR = NEAR } = {}) {
     g.setAttribute('iP', new T.InstancedBufferAttribute(a, 4)); g.setAttribute('iK', new T.InstancedBufferAttribute(b, 3)); g.setAttribute('iC', new T.InstancedBufferAttribute(c, 3)); return g; };
   /* part(나무) 를 주면 그 값이 같은 나무끼리 묶어, 눈에 드는 묶음만 가까운 것부터 그린다 */
   kit.far = (list, part) => {
-    const m = new T.ShaderMaterial({ fog: false, side: 2, uniforms: { t: { value: rt.texture } }, vertexShader: `attribute vec4 iP; attribute vec3 iK,iC; varying vec2 vU,vL; varying vec3 vV,vC; varying float vF; void main(){ vec3 f=cameraPosition-iP.xyz; f.y=0.; float D=length(f); f/=max(D,.001); vF=iK.z>.5?smoothstep(${(NR - 7).toFixed(1)},${NR.toFixed(1)},D):1.; vec3 r=vec3(f.z,0.,-f.x); vec2 q=vec2(position.x,position.y+.47)*iP.w; vec3 p=iP.xyz+r*q.x+vec3(0.,q.y,0.);
+    const m = new T.ShaderMaterial({ fog: false, side: 2, uniforms: { t: { value: rt.texture }, ...(WX.dim ? LAMP.u : {}) }, vertexShader: `attribute vec4 iP; attribute vec3 iK,iC; varying vec2 vU,vL; varying vec3 vV,vC; varying float vF; void main(){ vec3 f=cameraPosition-iP.xyz; f.y=0.; float D=length(f); f/=max(D,.001); vF=iK.z>.5?smoothstep(${(NR - 7).toFixed(1)},${NR.toFixed(1)},D):1.; vec3 r=vec3(f.z,0.,-f.x); vec2 q=vec2(position.x,position.y+.47)*iP.w; vec3 p=iP.xyz+r*q.x+vec3(0.,q.y,0.);
       float az=atan(-f.x,f.z)/1.5707963+.28*sin(iP.x*7.3+iP.z*3.1); float w=mod(floor(az+.5)+4.,4.); vec2 u=uv; if(iK.y>.5) u.x=1.-u.x; vU=vec2((iK.x+clamp(u.x,.006,.994))/${cols}.,(w+clamp(u.y,.006,.994))/${VIEWS}.); vL=vec2(0.,uv.y); vC=iC; vec4 mv=viewMatrix*vec4(p,1.); vV=mv.xyz; gl_Position=vF<=0.?vec4(2.,2.,2.,1.):projectionMatrix*mv; }`,
-      fragmentShader: `uniform sampler2D t; varying vec2 vU,vL; varying vec3 vV,vC; varying float vF; ${AIR.glsl} ${IGN} void main(){ vec4 c=texture2D(t,vU); float d=length(vV); if(c.a<mix(.42,.20,clamp(d/420.,0.,1.))||ign(gl_FragCoord.xy)>=vF) discard; vec3 k=c.rgb/max(c.a,.05)*vC*mix(.50,1.,smoothstep(.0,.45,vL.y)); gl_FragColor=vec4(haze(k,vV),1.);
+      fragmentShader: `uniform sampler2D t; varying vec2 vU,vL; varying vec3 vV,vC; varying float vF; ${AIR.glsl} ${LAMP.glsl} ${IGN} void main(){ vec4 c=texture2D(t,vU); float d=length(vV); if(c.a<mix(.42,.20,clamp(d/420.,0.,1.))||ign(gl_FragCoord.xy)>=vF) discard; vec3 k=c.rgb/max(c.a,.05)*vC*mix(.50,1.,smoothstep(.0,.45,vL.y));${WX.dim ? ` if(d<260.) k+=k*${(1 / LIT).toFixed(4)}*lampOn(vV,normalize(-vV));` : ''} gl_FragColor=vec4(haze(k,vV),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });

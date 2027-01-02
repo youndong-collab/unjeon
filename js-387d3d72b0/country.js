@@ -3,11 +3,12 @@ import * as T from 'three';
 import { rng, lerp, clamp, smooth, fbm, loft, merge, at, many, rbox, tint, paint } from './kit.js';
 import { ribbon, ridge, ridgeAt } from './course.js';
 import { Road, CENTER, hilly, natural } from './road.js';
-import { hillMat, guard, sign, art, galva } from './ground.js';
+import { hillMat, guard, sign, art, galva, retro } from './ground.js';
 import { roadMat, landMat, Shade } from './land.js';
 import { plantKit, tuftGeo, tuftMat, tuftMesh, carAt, windAt, KINDS } from './plants.js';
 import { PH } from './photo.js';
-import { DULL } from './wet.js';
+import { DULL, WX } from './wet.js';
+import { street } from './night.js';
 import { poles, village } from './village.js';
 const EL = 37.98 * Math.PI / 180, AZ = 57 * Math.PI / 180;
 export const look = { photo: true, skyGain: 1.0, sunDir: new T.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), -Math.cos(AZ) * Math.cos(EL)), sunCol: [1, .925, .80], sunPow: 8.4, skyAmb: [.80, .90, 1.05], amb: 2.1, haze: [.56, .635, .735], hazeSun: [1.30, 1.27, 1.16], punch: [1.24, 1.36], density: .00027, ground: [.20, .17, .09], body: 0x26323f, glare: .05 };
@@ -36,7 +37,7 @@ export async function build(renderer, tick = () => { }) {
   const R1 = { R: 960, H: 120, seed: 3, inner: .80 }, R2 = { R: 1600, H: 300, seed: 8, inner: .74 }, R3 = { R: 2900, H: 640, seed: 14, inner: .70 }, far0 = trees.length;
   for (let i = 0; i < 19000; i++) { const k = i < 13500 ? R1 : R2, u = r(), t = r() ** .8 * 1.0, [x, y, z] = ridgeAt(k, u, t); plant(fbm(u * 40, t * 4 + k.R, 2) + (r() - .5) * .3 > .02 ? 'pine' : 'oak', x + mid[0], y - 1.5, z + mid[1], (k === R1 ? 1.15 : 2.1) * (.8 + r() * .8), false, .74 + r() * .42); }
   /* 그늘 지도 */
-  const shade = new Shade(mid, 1500, look.sunDir); for (let i = 0; i < far0; i++) { const t = trees[i], K = KINDS[t.kind]; shade.add(t.x, t.z, K.h * t.s, K.r * t.s * .9); } shade.done(); tick(); await pause();
+  const shade = new Shade(mid, 1500, look.shadeDir ?? look.sunDir); for (let i = 0; i < far0; i++) { const t = trees[i], K = KINDS[t.kind]; shade.add(t.x, t.z, K.h * t.s, K.r * t.s * .9); } shade.done(); tick(); await pause();
   /* ---- 땅 : 길 가까이는 길을 따라가는 띠, 나머지는 바둑판 ---- */
   const lm = landMat(shade), rm = roadMat(shade), HOME = [[2452, -46, .3, 0], [2466, -62, .1, 1], [2484, -43, -.3, 2], [2496, -68, .5, 0], [2512, -47, .2, 3], [2530, -64, -.2, 1], [2479, -84, .2, 2], [2548, -45, .4, 0], [2440, -74, .2, 1]];
   const O = [5.05, 5.35, 5.45, 5.95, 6.05, 6.8, 7.6, 8.4, 9.6, 11.2, 13, 15.5, 18.5], roadC = [-5.1, -4.3, -3.5, -1.7, 0, 1.7, 3.5, 4.3, 5.1], N = Math.round(L / 90), lanes = [[268, 1], [455, -1], [1010, 1], [2085, 1], [2320, 1], [2668, -1], [2850, -1], [3060, 1]];       // 논으로 들어가는 길
@@ -62,7 +63,9 @@ export async function build(renderer, tick = () => { }) {
     const q = C.pos((a + b) / 2, 0); for (const [D, m] of [[G, gm], [F, cm]]) { if (!D.length) continue; const o = tuftMesh(geo, m, new Float32Array(D), q, 42); S.add(o); tufts.push({ o, x: q[0], z: q[2], n: D.length / 8, far: m === gm ? 78 : 92 }); } if (i % 12 === 11) { tick(); await pause(); } }
   /* ---- 가드레일, 시선 유도봉, 표지 ---- */
   for (const g of C.guards) { const n = Math.max(1, Math.round((g.s1 - g.s0) / 88)), w = Math.round((g.s1 - g.s0) / n / 4) * 4; for (let i = 0; i < n; i++) S.add(guard(C, g.s0 + i * w, g.s0 + (i + 1) * w, g.side * 5.45, { ends: [i === 0, i === n - 1] })); }
-  { const P = [], R = []; for (let s = 12; s < L; s += 20) for (const sd of [-1, 1]) { const t = turnAt(s); if (inRun(C.guards, s, sd, 4) || lane(s, sd, 5) || (!t && (s / 20 | 0) % 2)) continue; const [x, y, z] = C.pos(s, sd * 5.2, -.1); P.push({ x, y: y + .42, z }); R.push({ x, y: y + .74, z }); } S.add(many(new T.CylinderGeometry(.042, .05, .9, 10), new T.MeshStandardMaterial({ color: 0xcfd0cc, roughness: .6 }), P), many(new T.CylinderGeometry(.047, .047, .12, 10), new T.MeshStandardMaterial({ color: 0xc87a10, roughness: .35 }), R)); }
+  { const P = [], R = []; for (let s = 12; s < L; s += 20) for (const sd of [-1, 1]) { const t = turnAt(s); if (inRun(C.guards, s, sd, 4) || lane(s, sd, 5) || (!t && (s / 20 | 0) % 2)) continue; const [x, y, z] = C.pos(s, sd * 5.2, -.1); P.push({ x, y: y + .42, z }); R.push({ x, y: y + .74, z }); } S.add(many(new T.CylinderGeometry(.042, .05, .9, 10), retro(new T.MeshStandardMaterial({ color: 0xcfd0cc, roughness: .6 }), .6), P), many(new T.CylinderGeometry(.047, .047, .12, 10), retro(new T.MeshStandardMaterial({ color: 0xc87a10, roughness: .35 }), 26), R)); }
+  /* 밤에는 가드레일 위의 작은 반사체가 굽이를 먼저 알려 준다 */
+  if (WX.dim) { const P = []; for (const g of C.guards) for (let s = g.s0 + 6; s < g.s1 - 5; s += 12) { const [x, y, z] = C.pos(s, g.side * 5.42, .76); P.push({ x, y, z, ry: -C.at(s).th }); } S.add(many(rbox(.07, .09, .035, .01, 1), retro(new T.MeshStandardMaterial({ color: 0xd8b060, roughness: .35 }), 22), P, { cast: false })); }
   const flip = t => t;                                         // 모든 표지는 시계 방향으로 도는 차가 본다
   for (const [s, n] of [[225, 60], [940, 60], [1500, 40], [1900, 60], [2575, 50], [3072, 40]]) S.add(sign(C, s, 6.4, art.limit(n), .78, .78, { round: true, y: 1.9 }));
   for (const t of C.turns) if (Math.abs(t.R) < 260) S.add(sign(C, C.wrap(t.s0 - (Math.abs(t.R) < 100 ? 62 : 48)), 6.4, art.curve(t.R > 0), 1.0, 1.0, { tri: true, y: 1.85 }));
@@ -75,10 +78,12 @@ export async function build(renderer, tick = () => { }) {
   poles(S, C, H, { side: s => s < 1450 ? -1 : 1, skip: s => s > 1380 && s < 2040 });
   /* ---- 마을과 비닐하우스 ---- */
   village(S, C, natural, r, HOME, [[2210, 58, 6], [620, -60, 5], [3010, -52, 4]]);
+  /* 가로등 : 마을 앞 전봇대 다섯과, 논길이 갈라지는 곳의 외등 넷 */
+  const posts = WX.dim ? [4, 10, 20, 50, 51, 52, 53, 54, 64].map(i => 96 + i * 46).map(s => [s, s < 1450 ? -1 : 1]) : [], lamps = WX.dim && street(S, C, H, { mid, size: 1500, posts, glow: HOME.filter((_, i) => i % 3 !== 1).map(([s, o]) => { const p = C.pos(s, o); return [p[0], p[2], 14, .11]; }) });
   tick();
   const update = (x, z, t, dens = 1) => { carAt.value.set(x, 0, z); windAt.value = t; moveTrees(x, z); for (const k of tufts) { const d = Math.hypot(k.x - x, k.z - z); k.o.visible = d < k.far + 24; if (k.o.visible) k.o.geometry.instanceCount = Math.ceil(k.n * dens * lerp(1, .55, smooth(30, 80, d))); } };
   /* 나무줄기 : 앞 범퍼가 닿으면 멈춘다 */
   const grid = new Map(), key = (x, z) => (Math.floor(x / 8) + 4096) * 8192 + Math.floor(z / 8); for (let i = 0; i < far0; i++) { const t = trees[i]; if (t.kind === 'bush') continue; const k = key(t.x, t.z); grid.has(k) ? grid.get(k).push(t) : grid.set(k, [t]); }
   const trunk = (x, z, R) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of grid.get(key(x + a * 8, z + b * 8)) ?? []) if (Math.hypot(t.x - x, t.z - z) < R + .2 * t.s) return true; return false; };
-  return { C, group: S, look, shade, trunk, update, name: '한적한 국도', trees: trees.length };
+  return { C, group: S, look, shade, trunk, update, name: '한적한 국도', trees: trees.length, mid, lamps, lit: s => s > 2370 && s < 2670 };
 }

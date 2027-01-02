@@ -9,7 +9,7 @@ export const WHEEL = { y: -.278, z: -.565, r: .183, lean: -25 * Math.PI / 180 };
 
 /* race 가 참이면 경주차. 거울, 앞유리, 햇빛, 재질 묶기는 함께 쓴다 */
 export function makeCabin(env, look, race = false) {
-  const S = new T.Scene(), rear = new T.Group(), M = {}; S.environment = env; const dome = new T.HemisphereLight(new T.Color(.80, .88, 1), new T.Color(.55, .50, .42), .62); dome.layers.enableAll(); S.add(dome);
+  const S = new T.Scene(), rear = new T.Group(), M = {}; S.environment = env; const dome = new T.HemisphereLight(new T.Color(.80, .88, 1), new T.Color(.55, .50, .42), look.dome ?? .62); dome.layers.enableAll(); S.add(dome);
   const grain = leather(), fine = leather(256, 40, 9);
   const weave = bumpMap(128, 1.5, (u, v) => .5 + .25 * Math.sin(u * 32 * 6.2832) * (Math.sin(v * 32 * 6.2832) > 0 ? 1 : -1) + .2 * perlin(u * 32, v * 32, 32));
   const brushed = bumpMap(256, .5, (u, v) => .5 + .5 * perlin(u * 3, v * 128, 128));
@@ -75,14 +75,14 @@ export function makeCabin(env, look, race = false) {
     add(at(new T.ExtrudeGeometry(rrect(W, H, .012), { depth: .008, bevelEnabled: true, bevelSize: .002, bevelThickness: .002, bevelSegments: 3, curveSegments: 8 }), 0, 0, -.010), M.gloss, { to: scr });
     add(at(new T.ExtrudeGeometry(rrect(W + .003, H + .003, .0135), { depth: .006, bevelEnabled: false, curveSegments: 8 }), 0, 0, -.0125), M.metal, { to: scr });
     dial = cv(1024, 352); info = cv(1024, 352);
-    const face = (t, w, h, x) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: t, transparent: true, blending: T.AdditiveBlending, toneMapped: false, color: new T.Color(1.15, 1.15, 1.15) })); m.position.set(x, 0, .0012); scr.add(m); return m; };
+    const face = (t, w, h, x) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: t, transparent: true, blending: T.AdditiveBlending, toneMapped: false, color: new T.Color(1, 1, 1).multiplyScalar(1.15 * (look.panel ?? 1)) })); m.position.set(x, 0, .0012); scr.add(m); return m; };
     face(dial.t, .282, .097, -.140); face(info.t, .262, .0901, .158);
 
     /* ---- 공조 단추 줄 ---- */
     for (const sx of [-1, 1]) { add(at(new T.CylinderGeometry(.0165, .0178, .022, 40), MID + sx * .115, -.356, -.722, Math.PI / 2 - .2), M.plastic); add(at(new T.TorusGeometry(.0168, .0013, 8, 40), MID + sx * .115, -.3538, -.7115, -.2), M.metal); add(at(rbox(.0016, .008, .001, .0004), MID + sx * .115, -.344, -.7085, -.2), M.thread); }
     add(at(rbox(.165, .021, .012, .004), MID, -.356, -.731, -.2), M.gloss);
     const btn = cv(660, 84); { const g = btn.g; g.fillStyle = '#000'; g.fillRect(0, 0, 660, 84); g.fillStyle = '#c9ced6'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 34px "Pretendard","Malgun Gothic",sans-serif';['AUTO', 'A/C', '21.5°', '앞', '뒤'].forEach((s, i) => g.fillText(s, 66 + i * 132, 44)); g.fillStyle = '#3a3e45'; for (let i = 1; i < 5; i++) g.fillRect(132 * i - 1, 22, 2, 42); }
-    { const m = new T.Mesh(new T.PlaneGeometry(.155, .0197), new T.MeshBasicMaterial({ map: btn.t, transparent: true, blending: T.AdditiveBlending, opacity: .55, toneMapped: false })); m.position.set(MID, -.3548, -.7243); m.rotation.x = -.2; S.add(m); }
+    { const m = new T.Mesh(new T.PlaneGeometry(.155, .0197), new T.MeshBasicMaterial({ map: btn.t, transparent: true, blending: T.AdditiveBlending, opacity: WX.dim === 'night' ? .30 : .55, toneMapped: false })); m.position.set(MID, -.3548, -.7243); m.rotation.x = -.2; S.add(m); }
     /* 왼쪽 전조등 단추 */
     add(at(rbox(.075, .03, .01, .004), -.33, -.36, -.729, -.2), M.gloss);
 
@@ -146,7 +146,7 @@ export function makeCabin(env, look, race = false) {
   for (const s of [-1, 1]) { R(loft([[top[1] - .25, .14, .66], [top[1], top[0] + .02, .60], [lerp(top[1], bot[1], .5), lerp(top[0], bot[0], .5), .66], [bot[1], bot[0], .70]].map(([z, y, hw]) => [[MID + s * (hw - .035), y, z], [MID + s * (hw + .03), y + .004, z - .03], [MID + s * (hw + .16), y + .01, z - .16]])), Object.assign((race ? M.shell : M.cloth).clone(), { side: 2 })); }
   /* 뒷유리 : 옅은 색과 열선 */
   { const g = loft([[MID - .6, MID + .6].map(x => [x, top[0] + .03, top[1]]), [MID - .7, MID + .7].map(x => [x, bot[0], bot[1]])]); const u = g.attributes.uv; u.setXY(0, 0, 0); u.setXY(1, 1, 0); u.setXY(2, 0, 1); u.setXY(3, 1, 1);
-    const t = paint(1024, 256, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = 'rgba(10,16,18,.20)'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(46,30,20,.62)'; c.lineWidth = 1.6; for (let i = 1; i < 13; i++) { c.beginPath(); c.moveTo(0, i * h / 13); c.lineTo(w, i * h / 13); c.stroke(); } }); R(g, new T.MeshBasicMaterial({ map: t, transparent: true, side: 2, depthWrite: false })).castShadow = false; }
+    const t = paint(1024, 256, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = 'rgba(10,16,18,.20)'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(46,30,20,.62)'; c.lineWidth = 1.6; for (let i = 1; i < 13; i++) { c.beginPath(); c.moveTo(0, i * h / 13); c.lineTo(w, i * h / 13); c.stroke(); } }); R(g, new T.MeshBasicMaterial({ map: t, color: new T.Color(1, 1, 1).multiplyScalar(WX.dim === 'night' ? .05 : WX.dim ? .4 : 1), transparent: true, side: 2, depthWrite: false })).castShadow = false; }
   rear.traverse(o => o.layers.set(2));
 
   /* ---- 앞유리 : 거의 안 보이지만 위쪽의 옅은 띠와 대시보드가 비친 기운이 있다 ---- */
@@ -155,13 +155,13 @@ export function makeCabin(env, look, race = false) {
       fragmentShader: `varying vec2 vU; uniform float uSun; float h(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5); }
       void main(){ float band=smoothstep(.80,1.,vU.y); vec3 c=mix(vec3(.55,.60,.66),vec3(.05,.10,.14),band); float a=uSun*(1.-vU.y)*(.6+.4*smoothstep(.2,.9,vU.x))+band*.42;
         vec2 g=vec2(vU.x*1.68,vU.y*.9)*150.; vec2 q=floor(g); float s=h(q); float d=length(fract(g)-.5-.3*(vec2(h(q+3.),h(q+7.))-.5)); a+=step(.985,s)*smoothstep(.16*h(q+1.),0.,d)*.10;
-        vec2 f=vec2(vU.x-.5,vU.y-.97)*vec2(1.68,.9); float fr=step(.962,vU.y)+step(vU.y,.028); vec2 dg=fract(vec2(vU.x*1.68,vU.y*.9)*110.)-.5; float rim=smoothstep(.93,.965,vU.y); float dots=step(length(dg),.5*clamp(rim,0.,1.))*step(.05,rim); a=max(a,clamp(fr+dots,0.,1.)*.97); c=mix(c,vec3(.012),clamp(fr+dots,0.,1.)); gl_FragColor=vec4(c,a);
+        vec2 f=vec2(vU.x-.5,vU.y-.97)*vec2(1.68,.9); float fr=step(.962,vU.y)+step(vU.y,.028); vec2 dg=fract(vec2(vU.x*1.68,vU.y*.9)*110.)-.5; float rim=smoothstep(.93,.965,vU.y); float dots=step(length(dg),.5*clamp(rim,0.,1.))*step(.05,rim); a=max(a,clamp(fr+dots,0.,1.)*.97); c=mix(c,vec3(.012),clamp(fr+dots,0.,1.));${look.tint ? ` c*=mix(${look.tint.toFixed(3)},1.,smoothstep(0.,.02,uSun-${(look.glare ?? .03).toFixed(4)})*(1.-band));` : ''} gl_FragColor=vec4(c,a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` }); const o = add(g, m, { cast: false, recv: false }); o.renderOrder = 5; }
 
   /* ---- 햇빛 : 지붕과 차 옆이 가린 나머지만 들어온다 ---- */
-  const sun = new T.DirectionalLight(new T.Color(...look.sunCol), look.sunPow); sun.position.copy(look.sunDir).multiplyScalar(4).add(new T.Vector3(MID, -.2, -.6)); sun.target.position.set(MID, -.2, -.6); sun.castShadow = !WX.rain;
+  const sun = new T.DirectionalLight(new T.Color(...look.sunCol), look.inSun ?? look.sunPow); sun.position.copy(look.sunDir).multiplyScalar(4).add(new T.Vector3(MID, -.2, -.6)); sun.target.position.set(MID, -.2, -.6); sun.castShadow = !WX.flat;
   Object.assign(sun.shadow.camera, { left: -1.3, right: 1.3, top: 1.3, bottom: -1.3, near: .5, far: 8 }); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0008; sun.shadow.normalBias = .004; sun.shadow.radius = 3; sun.layers.enableAll(); S.add(sun, sun.target);
   const ghost = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); const roof = new T.Mesh(new T.BoxGeometry(1.5, .03, 2.1), ghost); roof.position.set(MID, .285, .60); roof.castShadow = true; S.add(roof);
   for (const s of [-1, 1]) { const b = new T.Mesh(new T.BoxGeometry(.03, .6, .12), ghost); b.position.set(MID + s * .76, 0, .25); b.castShadow = true; S.add(b); }
@@ -183,6 +183,8 @@ export function makeCabin(env, look, race = false) {
     g.fillStyle = '#7f8893'; g.font = `500 25px ${F}`; g.fillText(v.turn ? (v.turn.far > 5 ? `굽이까지 ${Math.round(v.turn.far / 10) * 10} m` : '굽이 안') : v.line2, 512, 232); g.fillText(v.line3, 512, 270);
     /* 자세 제어 등 : 차가 미끄러지는 동안 깜박인다. 이때는 더 꺾어도 더 돌지 않는다. 많이 꺾어도 핸들 살에 가리지 않는 속도계 안에 둔다 */
     if (v.esc && performance.now() % 330 < 210) { g.save(); g.translate(196, 302); g.strokeStyle = g.fillStyle = '#ffae3d'; g.lineWidth = 5; g.lineJoin = g.lineCap = 'round'; g.beginPath(); g.moveTo(-24, 2); g.lineTo(-24, -10); g.lineTo(-17, -13); g.lineTo(-10, -27); g.lineTo(10, -27); g.lineTo(17, -13); g.lineTo(24, -10); g.lineTo(24, 2); g.closePath(); g.stroke(); g.fillRect(-22, 3, 9, 7); g.fillRect(13, 3, 9, 7); for (const x of [-17, 17]) { g.beginPath(); g.moveTo(x, 17); g.bezierCurveTo(x - 12, 24, x + 12, 28, x, 36); g.stroke(); } g.restore(); }
+    /* 전조등 표시 : 하향등은 초록, 자동 상향등이 켜지면 파랑 */
+    if (v.lamp) for (const [x, hi] of v.lamp > 1 ? [[484, 0], [540, 1]] : [[512, 0]]) { g.save(); g.translate(x, 96); g.strokeStyle = g.fillStyle = hi ? '#4f8dff' : '#35c96b'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(2, -14); g.bezierCurveTo(20, -14, 20, 14, 2, 14); g.closePath(); g.stroke(); for (const y of [-11, -4, 3, 10]) { g.beginPath(); g.moveTo(-5, y); g.lineTo(-20, y + (hi ? 0 : 5)); g.stroke(); } g.restore(); }
     g.fillStyle = '#2f363f'; g.fillRect(412, 306, 200, 7); g.fillStyle = '#c3c9d1'; g.fillRect(412, 306, 200 * v.fuel, 7);
     dial.t.needsUpdate = true;
   }
@@ -204,6 +206,9 @@ export function makeCabin(env, look, race = false) {
   { S.updateMatrixWorld(true); const G = new Map(); S.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.material.isShaderMaterial || o.material.transparent || o.material.colorWrite === false || (o.material.map && !o.material.userData.join)) return; for (let p = o; p; p = p.parent) if (p === wheel) return; const k = [o.material.uuid, o.castShadow, o.receiveShadow, o.layers.mask].join(); G.has(k) ? G.get(k).push(o) : G.set(k, [o]); });
     for (const L of G.values()) { if (L.length < 2) continue; const g = merge(L.map(o => { const q = o.geometry.clone().applyMatrix4(o.matrixWorld); if (!o.material.vertexColors) delete q.attributes.color; return q; })), a = L[0], m = new T.Mesh(g, a.material); m.castShadow = a.castShadow; m.receiveShadow = a.receiveShadow; m.layers.mask = a.layers.mask; S.add(m); for (const o of L) o.removeFromParent(); }
     const W = new Map(); wheel.updateMatrixWorld(true); const inv = wheel.matrixWorld.clone().invert(); wheel.traverse(o => { if (o.isMesh) { const k = o.material.uuid + o.castShadow; W.has(k) ? W.get(k).push(o) : W.set(k, [o]); } }); for (const L of W.values()) { const g = merge(L.map(o => o.geometry.clone().applyMatrix4(inv.clone().multiply(o.matrixWorld)))), m = new T.Mesh(g, L[0].material); m.castShadow = L[0].castShadow; m.receiveShadow = true; for (const o of L) o.removeFromParent(); wheel.add(m); } }
+  /* 밤 : 계기판과 화면에서 새어 나온 빛이 핸들과 대시보드에 옅게 묻는다 */
+  if (WX.dim) { const k = WX.dim === 'night' ? 1 : .6; for (const [x, c, p] of [[.0, [.72, .84, 1], .010], [.30, [.60, .78, 1], .007]]) { const l = new T.PointLight(new T.Color(...c), p * k, 1.5, 1.6); l.position.set(x, -.150, -.775); S.add(l); } /* 까만 유리에는 뒤쪽 노을이 아니라 어두운 뒷자리가 비친다 */ M.gloss.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n radiance*=.12; iblIrradiance*=.4;'); }; M.gloss.customProgramCacheKey = () => 'glossDim'; }
+  const veil = S.children.find(o => o.material?.uniforms?.uSun)?.material.uniforms.uSun, VEIL = veil?.value ?? 0;
   const SUN = sun.intensity, DOME = dome.intensity; const light = k => { sun.intensity = SUN * lerp(.06, 1, k * k); dome.intensity = DOME * lerp(.55, 1, k); S.environmentIntensity = lerp(.20, .34, k); };
-  return { scene: S, eye: race ? SEAT : EYE, wheel, mirrors, gauges: kind?.gauges ?? gauges, nav, rear, sun, M, light };
+  return { scene: S, eye: race ? SEAT : EYE, wheel, mirrors, gauges: kind?.gauges ?? gauges, nav, rear, sun, M, light, /* 맞은편 불빛이 앞유리에 번져 뿌예진다 */ dazzle: k => { if (veil) veil.value = VEIL + k; } };
 }

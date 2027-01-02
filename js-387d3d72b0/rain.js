@@ -3,7 +3,8 @@
 import * as T from 'three';
 import { lerp, clamp, smooth } from './math.js';
 import { MID } from './cabin.js';
-import { WX, DULL } from './wet.js';
+import { WX } from './wet.js';
+import { LAMP } from './night.js';
 import { KIT, LEN, half, angle } from './wipe.js';
 
 /* ---- 앞유리 ---- X = 차 가운데에서 오른쪽으로, V = 유리를 따라 위로(m) */
@@ -23,13 +24,13 @@ const glassMat = (u, { W, T: SWEEP }) => new T.ShaderMaterial({ transparent: tru
     if(age>1.5){ vec2 q=p/vec2(.021,.26); float c=floor(q.x), up=uFl<0.?-1.:1.; vec3 h=h3(vec3(c,3.,7.)); float y=q.y-(uGo*0.+uRt*0.)-h.y*7.-uFl*(.6+.8*h.z), row=floor(y); vec3 k=h3(vec3(c,row,11.)); float yy=fract(y), x=(fract(q.x)-.5-.16*sin(p.y*46.+h.x*30.)-.3*(k.x-.5))*.021; if(k.y<.46){ float hd=uFl>=0.?.78:.22, tl=(uFl>=0.?hd-yy:yy-hd), g=smoothstep(0.,.02,tl)*(1.-smoothstep(.12,.62,tl)), wd=.0016*(1.+.5*sin(yy*90.+k.z*9.)), a=(1.-smoothstep(wd-px*.5,wd+px*.8,abs(x)))*g*.85; if(a>o.w) o=vec4(x/wd*.8,0.,abs(x)/wd*.7,a); vec2 d=vec2(x,(yy-hd)*.26)/vec2(.0034,.0046); float l=length(d), w=clamp(px/.0034,.05,.9); a=1.-smoothstep(1.-w,1.+w,l); if(a>o.w) o=vec4(d,l,a); } }
     /* 날이 지나간 바로 뒤의 얇은 물막 */
     float film=rr>0.?exp(-age*7.)*(.35+.65*h3(vec3(floor(rr*420.),1.,2.)).x)*.20:0.; if(o.w+film<.004) discard;
-    vec2 uv=gl_FragCoord.xy*uPx, e=vec2(o.x*uLv.x+o.y*uLv.y,o.y*uLv.x-o.x*uLv.y); vec4 s=texture2D(uPv0,clamp(uv-e*vec2(.06,.21)*(.5+.7*o.z*o.z),.004,.996)); vec3 hz=vec3(${DULL.haze}), c=mix(hz*.55,min(s.rgb,vec3(6.)),smoothstep(.25,.8,s.a));
+    vec2 uv=gl_FragCoord.xy*uPx, e=vec2(o.x*uLv.x+o.y*uLv.y,o.y*uLv.x-o.x*uLv.y); vec4 s=texture2D(uPv0,clamp(uv-e*vec2(.06,.21)*(.5+.7*o.z*o.z),.004,.996)); vec3 hz=vec3(${WX.haze}), c=mix(hz*.55,min(s.rgb,vec3(6.)),smoothstep(.25,.8,s.a));
     c*=mix(1.06,.50,smoothstep(.55,1.05,o.z)*(.55+.45*smoothstep(-.5,.7,e.y))); c+=hz*.55*(1.-smoothstep(.05,.34,length(e-vec2(-.25,.42)))); float a=o.w*.93; gl_FragColor=vec4(mix(hz*.95,c,a/(a+film+.0001)),a+film*(1.-a));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }` });
 const wiperMat = (u, [A, B = A]) => new T.ShaderMaterial({ side: 2, uniforms: u, vertexShader: `attribute vec4 wv; uniform vec2 uA; varying float vH; ${FACE} void main(){ float k=step(.5,wv.w), a=mix(uA.x,uA.y,k); vec2 o=mix(vec2(${N1(A[0])},${N1(A[1])}),vec2(${N1(B[0])},${N1(B[1])}),k), d=vec2(cos(a),sin(a)), g=o+d*wv.x+vec2(-d.y,d.x)*wv.y; vec3 p=face(g)+vec3(0.,.862,-.506)*wv.z; vH=wv.z; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
-  fragmentShader: `varying float vH; void main(){ gl_FragColor=vec4(mix(vec3(.010),vec3(.032,.034,.037),smoothstep(.006,.030,vH)),1.);
+  fragmentShader: `varying float vH; void main(){ gl_FragColor=vec4(mix(vec3(.010),vec3(.032,.034,.037),smoothstep(.006,.030,vH))${WX.dim === 'night' ? '*.10' : WX.dim ? '*.45' : ''},1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }` });
@@ -41,9 +42,9 @@ const smearMat = (u, [x, y]) => new T.ShaderMaterial({ transparent: true, depthW
   }` });
 /* ---- 떨어지는 빗줄기 ---- 차 둘레의 상자 안을 되풀이해 채운다. 달리면 앞에서 눈으로 쏟아지는 것처럼 보인다 */
 const BOX = [22, 11, 26];
-const fallMat = u => new T.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: u, vertexShader: `attribute vec3 iS; uniform vec3 uOf,uVr; uniform vec2 uPx; varying float vA; varying float vX; void main(){ vec3 B=vec3(${BOX}), q=mod(iS*B+uOf-cameraPosition,B)-B*.5, c=cameraPosition+q; vec4 a=viewMatrix*vec4(c,1.), b=viewMatrix*vec4(c-uVr*.020*(.7+.6*iS.x),1.); if(a.z>-.9||b.z>-.9){ gl_Position=vec4(2.,2.,2.,1.); return; }
-    vec4 A=projectionMatrix*a, C=projectionMatrix*b; vec2 s=(C.xy/C.w-A.xy/A.w)/uPx, n=normalize(vec2(-s.y,s.x)+1e-5); float D=-a.z, w=max(.0016/D/uPx.x*1.6,.75); vec4 g=mix(A,C,position.y+.5); g.xy+=n*position.x*2.*w*uPx*g.w; gl_Position=g; vX=position.x*2.; vA=.46*clamp(.0016/D/uPx.x*1.6/w,.18,1.)*smoothstep(.9,2.4,D)*(1.-smoothstep(9.,13.,D)); }`,
-  fragmentShader: `varying float vA,vX; void main(){ gl_FragColor=vec4(vec3(.74,.78,.82),vA*(1.-vX*vX));
+const fallMat = u => new T.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: WX.dim ? { ...u, ...LAMP.u } : u, vertexShader: `${WX.dim ? LAMP.glsl + ' varying vec3 vLit;' : ''} attribute vec3 iS; uniform vec3 uOf,uVr; uniform vec2 uPx; varying float vA; varying float vX; void main(){ vec3 B=vec3(${BOX}), q=mod(iS*B+uOf-cameraPosition,B)-B*.5, c=cameraPosition+q; vec4 a=viewMatrix*vec4(c,1.), b=viewMatrix*vec4(c-uVr*.020*(.7+.6*iS.x),1.); if(a.z>-.9||b.z>-.9){ gl_Position=vec4(2.,2.,2.,1.); return; }
+    vec4 A=projectionMatrix*a, C=projectionMatrix*b; vec2 s=(C.xy/C.w-A.xy/A.w)/uPx, n=normalize(vec2(-s.y,s.x)+1e-5); float D=-a.z, w=max(.0016/D/uPx.x*1.6,.75); vec4 g=mix(A,C,position.y+.5); g.xy+=n*position.x*2.*w*uPx*g.w; gl_Position=g; vX=position.x*2.; ${WX.dim ? /* 전조등 빛줄기에 든 빗방울만 하얗게 드러난다 */ `vec3 lq=(uLC*vec4(a.xyz,1.)).xyz; vec3 lb=bmTap(lq+vec3(.67,0.,0.))+bmTap(lq-vec3(.67,0.,0.)); vLit=vec3(${WX.haze.map(v => (v * 1.5).toFixed(5))})+vec3(1.,.98,.94)*min(1.1,lb.r*uLK.x*.034);` : ''} vA=.46*clamp(.0016/D/uPx.x*1.6/w,.18,1.)*smoothstep(.9,2.4,D)*(1.-smoothstep(9.,13.,D)); }`,
+  fragmentShader: `varying float vA,vX; ${WX.dim ? 'varying vec3 vLit;' : ''} void main(){ gl_FragColor=vec4(${WX.dim ? 'vLit' : 'vec3(.74,.78,.82)'},vA*(1.-vX*vX));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }` });
@@ -51,7 +52,7 @@ const fallMat = u => new T.ShaderMaterial({ transparent: true, depthWrite: false
 /* ---- 마주 오는 차의 바퀴가 일으키는 물보라 ---- 차마다 뒷바퀴 둘에서 뿌옇게 피어 뒤로 흩어진다 */
 const PUFF = 14, mistMat = u => new T.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: 2, uniforms: u, vertexShader: `attribute vec3 iM; uniform vec4 uC[3]; uniform vec3 uD[3]; uniform float uRt; varying vec2 vQ; varying float vA,vS; float r(float n){ return fract(sin(n*91.7)*4375.8); } void main(){ int i=int(iM.x+.5); vec4 C=uC[i]; vec3 D=uD[i]; float v=C.w, a=fract(uRt*1.5+iM.y/${PUFF}.), n=iM.y*7.+iM.x*31.+floor(uRt*1.5+iM.y/${PUFF}.)*13.; if(v<4.){ gl_Position=vec4(2.,2.,2.,1.); return; }
     vec2 f=D.xy, s=vec2(-f.y,f.x); vec2 p=C.xz-f*(D.z*.62+a*v*.42)+s*((mod(iM.y,2.)-.5)*1.5+(r(n)-.5)*.5*(.3+a)); float R=.28+1.25*a+.3*r(n+1.); vec4 q=viewMatrix*vec4(p.x,C.y+.18+a*.75+.25*r(n+2.)*a,p.y,1.); q.xy+=position.xy*2.*R*vec2(1.,.72); gl_Position=projectionMatrix*q; vQ=position.xy*2.; vS=r(n+5.)*6.28; vA=smoothstep(4.,17.,v)*.34*smoothstep(0.,.07,a)*pow(1.-a,1.5)*smoothstep(1.2,4.5,-q.z); }`,
-  fragmentShader: `varying vec2 vQ; varying float vA,vS; void main(){ float l=dot(vQ,vQ); float w=1.+.35*sin(atan(vQ.y,vQ.x)*3.+vS)*sqrt(l); float a=vA*pow(max(0.,1.-l*w),1.4); if(a<.003) discard; gl_FragColor=vec4(vec3(${DULL.haze})*.98,a);
+  fragmentShader: `varying vec2 vQ; varying float vA,vS; void main(){ float l=dot(vQ,vQ); float w=1.+.35*sin(atan(vQ.y,vQ.x)*3.+vS)*sqrt(l); float a=vA*pow(max(0.,1.-l*w),1.4); if(a<.003) discard; gl_FragColor=vec4(vec3(${WX.haze})*${WX.dim ? '1.5' : '.98'},a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }` });

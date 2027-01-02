@@ -39,7 +39,7 @@ button.main{background:#f2f0ea;color:#15171a;border:0;height:52px;padding:0 30px
 h1{margin:0;font-size:38px;font-weight:700;letter-spacing:-.5px}
 h2{margin:0;font-size:22px;font-weight:700}
 p{margin:0;font-size:15px;line-height:1.55;color:#d5d8dc;word-break:keep-all}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row,#hour{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#sky{max-width:none;flex-wrap:nowrap}#sky p{flex:none}#hour{flex-wrap:nowrap;margin-left:14px}
 .pick{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;height:62px;gap:3px;min-width:150px}
 .pick small{font-weight:400;font-size:12.5px;color:#b9bec5}.pick.on,button.on{background:#ffffff38;border-color:#ffffffb0}
 #load{background:#0b0c0e}#load i{display:block;width:240px;height:3px;background:#ffffff26;border-radius:2px;overflow:hidden}#bar{display:block;height:100%;width:0;background:#f2f0ea;transition:width .2s}
@@ -61,7 +61,7 @@ p{margin:0;font-size:15px;line-height:1.55;color:#d5d8dc;word-break:keep-all}
 <div class="panel" id="load"><h1>운전석</h1><i><b id="bar"></b></i><p id="bad"></p></div>
 <div class="panel" id="title"><h1>운전석</h1>
 <div class="row" style="max-width:none"><button class="pick" data-course="country">한적한 국도<small id="best-country">한 바퀴 3.2km</small></button><button class="pick" data-course="pass">달빛재 고갯길<small id="best-pass">한 바퀴 4.7km</small></button><button class="pick" data-course="circuit">늘봄 서킷<small id="best-circuit">한 바퀴 2.9km</small></button></div>
-<div class="row" id="sky"><p>날씨</p><button data-rain="0">맑음</button><button data-rain="1">비</button></div>
+<div class="row" id="sky"><p>날씨</p><button data-rain="0">맑음</button><button data-rain="1">비</button><span id="hour"><p>시간</p><button data-time="day">낮</button><button data-time="dusk">해 질 녘</button><button data-time="night">밤</button></span></div>
 <p>휴대폰의 <b>세로 화면 방향 고정</b>을 켜고 가로로 들어 주세요. 핸들을 크게 돌려도 화면이 뒤집히지 않습니다.</p>
 <div class="row"><button class="main" id="go">시동 걸기</button><button data-book style="height:52px">기록 보기</button></div></div>
 <div class="panel" id="ready"><h2>휴대폰을 핸들처럼 편하게 들어 주세요</h2><p>지금 든 자세가 핸들의 가운데가 됩니다.<br>페달은 누른 채 위로 밀수록 깊이 밟힙니다. 오른쪽이 엑셀, 왼쪽이 브레이크입니다.</p><p id="why"></p><div class="row"><button class="main" id="set">이 자세로 출발</button></div></div>
@@ -71,7 +71,7 @@ p{margin:0;font-size:15px;line-height:1.55;color:#d5d8dc;word-break:keep-all}
 <div id="fps"></div>
 </div>
 <script>for (const k of ['error', 'unhandledrejection']) addEventListener(k, e => { const m = e.message || e.reason?.message || e.reason; if (m && document.body.dataset.mode === 'load') document.getElementById('bad').textContent = '불러오지 못했습니다: ' + m; });</script>
-<script type="module" src="js-063bf46b3b/main.js"></script>
+<script type="module" src="js-387d3d72b0/main.js"></script>
 <script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})</script>
 </body>
 </html>

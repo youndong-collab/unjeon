@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { noiseMap, lerp } from './kit.js';
 import { PH } from './photo.js';
+import { hourSky } from './night.js';
 const v3 = a => `vec3(${a.map(v => v.toFixed(5)).join(',')})`;
 const ORIG = T.ShaderChunk.opaque_fragment;
 export const AIR = { glsl: '' };
@@ -39,7 +40,7 @@ function photoSky(L) {
   const m = new T.Mesh(new T.SphereGeometry(40, 64, 32), mat); m.frustumCulled = false; m.renderOrder = -10; return m;
 }
 export function makeSky(L) {
-  if (L.photo) return photoSky(L);
+  if (L.photo) return photoSky(L); if (L.sky) return hourSky(L);
   const s = L.sunDir;
   const mat = new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: { uN: { value: noiseMap() }, uT: { value: 0 }, uDisc: { value: 1 } },
@@ -65,7 +66,7 @@ export function makeSky(L) {
 /* 하늘에서 오는 빛(반사 포함) */
 export function skyLight(renderer, L, ground = [.16, .15, .10]) {
   const gray = (c, k = .5) => { const m = c[0] * .25 + c[1] * .6 + c[2] * .15; return [lerp(c[0], m * 1.04, k), lerp(c[1], m, k), lerp(c[2], m * .97, k)]; };   // 그늘이 너무 파래지지 않게
-  const sc = new T.Scene(), sky = makeSky(L.photo ? L : { ...L, top: gray(L.top), mid: gray(L.mid) }); sky.material.uniforms.uDisc.value = 0; if (L.photo) sky.material.uniforms.uMax.value = 5; sc.add(sky);
+  const sc = new T.Scene(), sky = makeSky(L.photo || L.sky ? L : { ...L, top: gray(L.top), mid: gray(L.mid) }); sky.material.uniforms.uDisc.value = 0; if (L.photo) sky.material.uniforms.uMax.value = 5; sc.add(sky);
   const g = new T.Mesh(new T.CircleGeometry(38, 32), new T.MeshBasicMaterial({ color: new T.Color(...ground), fog: false })); g.rotation.x = -Math.PI / 2; g.position.y = -2.2; sc.add(g);
   const pm = new T.PMREMGenerator(renderer), rt = pm.fromScene(sc, .01, .1, 100); pm.dispose(); return rt.texture;
 }
