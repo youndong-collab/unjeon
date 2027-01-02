@@ -2,9 +2,9 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>운전석</title>
+<title>Full Loop</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="운전석"><meta name="theme-color" content="#0b0c0e">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Full Loop"><meta name="theme-color" content="#0b0c0e">
 <meta name="description" content="휴대폰을 핸들처럼 돌려 한적한 국도를 달리는 사실적인 운전 시뮬레이션">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -58,8 +58,8 @@ p{margin:0;font-size:15px;line-height:1.55;color:#d5d8dc;word-break:keep-all}
 <div class="pedal" id="brake"><b>브레이크</b></div>
 <div class="pedal" id="gas"><b>엑셀</b></div>
 <button class="fl" id="stop" aria-label="잠시 멈추기">❚❚</button><button class="fl" id="dir" hidden>후진 R</button><button class="fl" id="back" hidden>도로로 돌아가기</button>
-<div class="panel" id="load"><h1>운전석</h1><i><b id="bar"></b></i><p id="bad"></p></div>
-<div class="panel" id="title"><h1>운전석</h1>
+<div class="panel" id="load"><h1>Full Loop</h1><i><b id="bar"></b></i><p id="bad"></p></div>
+<div class="panel" id="title"><h1>Full Loop</h1>
 <div class="row" style="max-width:none"><button class="pick" data-course="country">한적한 국도<small id="best-country">한 바퀴 3.2km</small></button><button class="pick" data-course="pass">달빛재 고갯길<small id="best-pass">한 바퀴 4.7km</small></button><button class="pick" data-course="circuit">늘봄 서킷<small id="best-circuit">한 바퀴 2.9km</small></button></div>
 <div class="row" id="sky"><p>날씨</p><button data-rain="0">맑음</button><button data-rain="1">비</button><span id="hour"><p>시간</p><button data-time="day">낮</button><button data-time="dusk">해 질 녘</button><button data-time="night">밤</button></span></div>
 <p>휴대폰의 <b>세로 화면 방향 고정</b>을 켜고 가로로 들어 주세요. 핸들을 크게 돌려도 화면이 뒤집히지 않습니다.</p>
@@ -71,7 +71,7 @@ p{margin:0;font-size:15px;line-height:1.55;color:#d5d8dc;word-break:keep-all}
 <div id="fps"></div>
 </div>
 <script>for (const k of ['error', 'unhandledrejection']) addEventListener(k, e => { const m = e.message || e.reason?.message || e.reason; if (m && document.body.dataset.mode === 'load') document.getElementById('bad').textContent = '불러오지 못했습니다: ' + m; });</script>
-<script type="module" src="js-99a00a15d4/main.js"></script>
+<script type="module" src="js-4987ec0139/main.js"></script>
 <script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})</script>
 </body>
 </html>
